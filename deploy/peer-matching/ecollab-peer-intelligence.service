@@ -1,0 +1,15 @@
+[Unit]
+Description=eCollab local adaptive peer matching refresh
+
+[Service]
+Type=oneshot
+User=ecollabadmin
+WorkingDirectory=/home/ecollabadmin/ecollab-inspect
+ExecStart=/usr/bin/php /home/ecollabadmin/ecollab-inspect/scripts/refresh-peer-intelligence.php
+TimeoutStartSec=45min
+Nice=10
+CPUQuota=100%
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=full
+Environment=HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 TOKENIZERS_PARALLELISM=false

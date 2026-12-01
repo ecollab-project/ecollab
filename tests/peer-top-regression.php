@@ -3,7 +3,7 @@ declare(strict_types=1);
 function peerReply(string $action, int $peer = 2):array {
     $output=shell_exec(escapeshellarg(PHP_BINARY).' '.escapeshellarg(__DIR__.'/peer-top-fixture.php').' '.escapeshellarg($action).' '.escapeshellarg((string)$peer));
     $reply=json_decode((string)$output,true,512,JSON_THROW_ON_ERROR);
-    if (!($reply['ok']??false)) throw new RuntimeException('Fixture endpoint failed: '.json_encode($reply));
+    if (!($reply['ok']??$reply['success']??false)) throw new RuntimeException('Fixture endpoint failed: '.json_encode($reply));
     return $reply;
 }
 $matches=peerReply('get_matches')['matches'];
@@ -25,3 +25,25 @@ foreach ($matches as $match) {
 }
 if ($top[2]['request_status'] !== 'received') throw new RuntimeException('Incoming request fixture not exercised');
 echo "PASS: actual Matches/Top endpoint uses identical current scores, rankings and connection states\n";
+
+putenv('PEER_INTELLIGENCE_ENABLED=1');
+$adaptive = peerReply('get_matches')['matches'];
+$adaptiveTop = peerReply('get_leaderboard')['leaderboard'];
+$quick = peerReply('quick')['matches'];
+if (count($adaptive) !== 3 || count($quick) !== 3) throw new RuntimeException('Adaptive endpoint lost candidates');
+foreach ($adaptive as $index => $match) {
+    $detail = peerReply('get_compatibility', $match['id']);
+    if ($adaptiveTop[$index]['peer_id'] !== $match['id'] || $adaptiveTop[$index]['score_total'] !== $match['score_total']
+        || (float)$detail['score']['total'] !== (float)$match['score_total'] || array_key_exists('_peer_intelligence', $match)) {
+        throw new RuntimeException('Adaptive endpoints diverged or exposed private features');
+    }
+}
+foreach ([$adaptive, $quick] as $results) {
+    $indexed = array_column($results, null, 'id');
+    if (!in_array('Similar observed study topics', $indexed[2]['tags'], true)
+        || !str_ends_with($indexed[2]['engine'], '-adaptive-v1')
+        || $indexed[4]['engine'] !== 'rules-behavior-v1') {
+        throw new RuntimeException('Adaptive reasons or no-consent fallback missing');
+    }
+}
+echo "PASS: adaptive Matches, Top, detail and Quick Matches retain fallback scores and private feature boundaries\n";

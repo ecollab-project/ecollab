@@ -83,6 +83,18 @@ try {
         require_once ROOT_PATH.'/services/PeerBehaviorService.php';
         (new PeerBehaviorService($db))->clear($userId);
     }
+    if (($params[':ai_matching'] ?? 1) === 0
+        || (isset($params[':profile_visibility']) && $params[':profile_visibility'] !== 'everyone')) {
+        require_once ROOT_PATH . '/services/PeerIntelligenceService.php';
+        try {
+            (new PeerIntelligenceService($db))->setPreference($userId, false);
+        } catch (PDOException $error) {
+            // Installations awaiting the additive migration still save their existing settings.
+            if ($error->getCode() !== '42S02' && !str_contains($error->getMessage(), 'no such table: peer_intelligence_')) {
+                throw $error;
+            }
+        }
+    }
     $stmt=$db->prepare('SELECT * FROM user_settings WHERE user_id=:id LIMIT 1');
     $stmt->execute([':id'=>$userId]);
     echo json_encode(['success'=>true,'settings'=>cleanSettings($stmt->fetch(PDO::FETCH_ASSOC) ?: [],$defaults)]);

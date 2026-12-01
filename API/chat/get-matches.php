@@ -7,6 +7,7 @@ require_once dirname(__DIR__, 2) . '/database/config/db.php';
 require_once dirname(__DIR__, 2) . '/security/middleware/AuthMiddleware.php';
 require_once dirname(__DIR__, 2) . '/services/PeerMatchingService.php';
 require_once dirname(__DIR__, 2) . '/services/PeerSemanticClient.php';
+require_once dirname(__DIR__, 2) . '/services/PeerIntelligenceService.php';
 
 header('Content-Type: application/json');
 AuthMiddleware::startSession();
@@ -24,6 +25,9 @@ try {
         exit;
     }
 
+    $intelligence = new PeerIntelligenceService($db);
+    $viewerIntelligence = $intelligence->profiles([$uid])[$uid] ?? null;
+    $candidateOrder = $intelligence->candidateOrder($uid, $viewerIntelligence);
     $stmt = $db->prepare("
         SELECT DISTINCT
             u.id, u.username, u.full_name, u.role,
@@ -38,7 +42,7 @@ try {
           AND COALESCE(u.is_system, 0) = 0
           AND NOT EXISTS (SELECT 1 FROM user_settings us WHERE us.user_id=u.id AND us.ai_matching=0)
           AND (f.id IS NULL OR f.status = 'rejected')
-        ORDER BY is_online DESC, u.last_active_at DESC
+        ORDER BY {$candidateOrder}is_online DESC, u.last_active_at DESC
         LIMIT 50
     ");
     $stmt->execute([
@@ -70,7 +74,7 @@ try {
     $service = new PeerMatchingService();
     $currentProfile = $service->loadProfile($db, $uid);
 
-    $currentProfileReady = !empty($currentProfile['subjects'])
+    $currentProfileReady = PeerIntelligenceService::ready($viewerIntelligence) || !empty($currentProfile['subjects'])
         || !empty($currentProfile['interests'])
         || !empty($currentProfile['hobbies']);
 
@@ -78,9 +82,11 @@ try {
 
     if ($currentProfileReady) {
         $profiles = $service->loadProfiles($db, array_column($users, 'id'));
-        $users = array_values(array_filter($users, static function (array $candidate) use ($profiles): bool {
+        $adaptiveProfiles = $viewerIntelligence ? $intelligence->profiles(array_column($users, 'id')) : [];
+        $users = array_values(array_filter($users, static function (array $candidate) use ($profiles, $adaptiveProfiles): bool {
             $profile = $profiles[(int)$candidate['id']];
-            return (bool)($profile['subjects'] || $profile['interests'] || $profile['hobbies']);
+            return PeerIntelligenceService::ready($adaptiveProfiles[(int)$candidate['id']] ?? null)
+                || (bool)($profile['subjects'] || $profile['interests'] || $profile['hobbies']);
         }));
         $orderedProfiles = array_map(static fn(array $candidate) => $profiles[(int)$candidate['id']], $users);
         $semantic = (new PeerSemanticClient($db))->scores($currentProfile, $orderedProfiles);
@@ -90,6 +96,7 @@ try {
 
             $score = $service->scoreProfiles($currentProfile, $candidateProfile, $semantic[$index]);
 
+            $score = $intelligence->adjust($score, $viewerIntelligence, $adaptiveProfiles[$candidateId] ?? null);
             $a = min($uid, $candidateId);
             $b = max($uid, $candidateId);
             $cacheStmt->execute([
@@ -117,6 +124,7 @@ try {
                 'type' => in_array($role, ['facilitator', 'admin', 'super_admin', 'moderator'], true) ? 'professor' : 'student',
                 'online' => (bool)$candidate['is_online'],
                 'tags' => $score['tags'],
+                '_peer_intelligence' => $score['_peer_intelligence'] ?? null,
                 'engine' => $score['engine'],
                 'weights' => $score['weights'],
                 'components' => [
@@ -140,7 +148,7 @@ try {
     echo json_encode([
         'success' => true,
         'profile_ready' => $currentProfileReady,
-        'matches' => array_slice($matches, 0, 12),
+        'matches' => $intelligence->record($uid, array_slice($matches, 0, 12)),
     ], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) {
     error_log('[Ecollab] peer matching error: ' . $e->getMessage());

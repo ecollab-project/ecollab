@@ -58,3 +58,30 @@ The timer refreshes Mondays at 03:00 Asia/Manila, with up to ten minutes of jitt
 Focused PHP/DOM suites and PHPUnit unit suite pass locally; SQLite covers task state, ownership, opt-out, dedup, retention and lifecycle. MariaDB 10.11 runs the additive migrations twice and exercises real transactional voice cleanup and weekly snapshots. The new CI workflow repeats the SQL fixture on MySQL 8 and MariaDB 10.11. Live provider media, true concurrent leave/join load and VPS integration remain deployment acceptance checks.
 
 Follow-up: full PHPStan now passes. The legacy OTP mail branch rejects a missing/invalid sender with JSON/503; grading persists the score from its completed result; PHPStan discovers the isolated Web Push package. CI installs that package before static analysis. No real mail was sent by the regression test.
+
+## Adaptive peer intelligence
+
+Migration `073_peer_intelligence.sql` adds independent opt-in, profile, topic-index and outcome tables. The release defaults to `PEER_INTELLIGENCE_ENABLED=false`. The existing control **Peer scoring rules only** also pauses adaptive serving and the batch. Existing matching remains the fallback while a profile is missing, stale or lacks corroborating evidence.
+
+For a staged pilot, take the normal release backup, capture the deployed revision, apply the additive migration and keep the feature disabled through baseline checks. Provision the following Hugging Face snapshots at pinned revisions in the local peer-ML Python environment. Use the existing `ml/peer_matching/requirements.txt` environment. The intent checkpoint requires safetensors.
+
+| Purpose | Local checkpoint |
+| --- | --- |
+| Academic topics | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` |
+| Learning or help intent | `MoritzLaurer/multilingual-MiniLMv2-L12-mnli-xnli` |
+
+Set these values in the deployment environment and install the adaptive systemd units from this directory. Start the timer only in the environment approved for the pilot. The Python worker runs locally through a pipe and has no web endpoint.
+
+```dotenv
+PEER_INTELLIGENCE_ENABLED=true
+PEER_INTELLIGENCE_PYTHON=/absolute/path/to/peer-ml/bin/python
+PEER_INTELLIGENCE_EMBEDDING_PATH=/absolute/path/to/topic-checkpoint
+PEER_INTELLIGENCE_INTENT_PATH=/absolute/path/to/intent-checkpoint
+PEER_INTELLIGENCE_BATCH_SIZE=100
+```
+
+The timer runs daily at 04:30 Asia/Manila and refreshes due profiles in batches. Profiles become due after five days and stop serving after eight days. Confirm that the batch budget covers the opted-in population and that the new job does not affect chat latency. Check `systemctl list-timers ecollab-peer-intelligence.timer` and `journalctl -u ecollab-peer-intelligence.service`. The job reports the number of refreshed profiles and whether an outcome model passed evaluation.
+
+Students opt in under **Settings → Connections** after enabling **AI Suggested Matches** and using the **Everyone** profile setting. Collection covers posts after consent in public academic spaces and reviewed Code Lab assessments submitted after consent. Posts are read from the existing application tables for local inference. The adaptive tables store topic scores, recurring activity buckets, knowledge estimates and numeric outcome features. Students can hide inferred topics or turn off the feature and clear their derived signals. Outcome training keeps up to 90 days of evidence and uses explicit peer accept or decline responses tied to served recommendations. Fewer than 180 usable outcomes, insufficient chronological holdout evidence or a failed evaluation leaves the model inactive. Facilitator study groups use explainable adaptive pair signals among consenting students in the owned space. They do not use the peer-request outcome model.
+
+For immediate rollback, set `PEER_INTELLIGENCE_ENABLED=false` in the CLI and PHP-FPM environments, reload PHP-FPM as required by the environment, and disable `ecollab-peer-intelligence.timer`. Stop an active oneshot with `systemctl stop ecollab-peer-intelligence.service`. Restore the saved checkout if a source rollback is also required. Keep the additive tables in place when reverting code. Verify normal Matches, Top, Quick Matches and facilitator invitations with the flag off.
