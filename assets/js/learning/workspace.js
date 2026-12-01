@@ -9,7 +9,7 @@ const searchablePages = new Set(['overview','spaces','members','announcements','
 const searchField = $('#lw-search');
 const mobileNav = matchMedia('(max-width: 900px)');
 const sidebar = $('.lw-sidebar');
-const descriptions={overview:'Your next step, your spaces, and what needs attention.',spaces:fac?'Spaces you own, ready for your next learning session.':'Keep your learning communities close.',discover:'Explore public spaces and find your next community.',members:'Participation in this space over the last 30 days. The owner is excluded.',announcements:'Share updates with members of the selected space.',studygroups:'Plan study groups with students in the space you select.',sessions:'Upcoming study sessions in your accessible channels. Times shown in the Philippines (UTC+8).',resources:'Files shared in channels you can access. Open the channel to download.',notes:'Private notes for your ideas, questions, and revision.',calendar:'Your upcoming personal events and deadlines. Times shown in the Philippines (UTC+8).',activity:'Your messages over the last 30 days, across your spaces.',notifications:'Updates sent to you, all in one place.',reports:'Review reports in the space you own.',permissions:'Decide how members collaborate in the selected space.',preferences:'Make this workspace comfortable for you.',tools:'Your learning workflows, together in one place.',profile:'Your study preferences and learning identity.',workspace:'Public documents and whiteboards in accessible channels.',monitor:'Recorded message participation in the selected learning space.',banned:'Active bans in your selected space.',spacesettings:'Manage the selected space without leaving your workspace.',facaccess:'Submit or review your request for facilitator access.',help:'Find your next step and review platform policy.'};
+const descriptions={overview:'Your next step, your spaces, and what needs attention.',spaces:fac?'Spaces you own, ready for your next learning session.':'Keep your learning communities close.',discover:'Explore public spaces and find your next community.',members:'Participation in this space over the last 30 days. The owner is excluded.',announcements:'Share updates with members of the selected space.',studygroupinvites:'Review invitations from your facilitators.',studygroups:'Plan study groups with students in the space you select.',sessions:'Upcoming study sessions in your accessible channels. Times shown in the Philippines (UTC+8).',resources:'Files shared in channels you can access. Open the channel to download.',notes:'Private notes for your ideas, questions, and revision.',calendar:'Your upcoming personal events and deadlines. Times shown in the Philippines (UTC+8).',activity:'Your messages over the last 30 days, across your spaces.',notifications:'Updates sent to you, all in one place.',reports:'Review reports in the space you own.',permissions:'Decide how members collaborate in the selected space.',preferences:'Make this workspace comfortable for you.',tools:'Your learning workflows, together in one place.',profile:'Your study preferences and learning identity.',workspace:'Public documents and whiteboards in accessible channels.',monitor:'Recorded message participation in the selected learning space.',banned:'Active bans in your selected space.',spacesettings:'Manage the selected space without leaving your workspace.',facaccess:'Submit or review your request for facilitator access.',help:'Find your next step and review platform policy.'};
 function el(tag,attrs={},...children){const n=document.createElement(tag);for(const [k,v]of Object.entries(attrs)){if(k==='class')n.className=v;else if(k.startsWith('on'))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v);}for(const c of children.flat())if(c!==null&&c!==undefined)n.append(c instanceof Node?c:document.createTextNode(String(c)));return n;}
 function btn(label,fn,primary=false){return el('button',{type:'button',class:primary?'primary':'',onclick:fn},label);}
 function link(label,path,primary=false){return el('a',{href:base+path,class:'lw-button'+(primary?' primary':'')},label);}
@@ -32,7 +32,23 @@ function stat(label,key,value,note){return el('div',{class:'lw-stat'},el('small'
 function spaceCard(s,discover=false){return el('article',{class:'lw-space-card'},el('span',{class:'lw-space-icon'},'▦'),el('h3',{},s.name),el('p',{},String(s.description||'A space to learn and collaborate.').slice(0,220)),el('footer',{},el('span',{class:'lw-badge'},discover?'Public space':Number(s.members)+' members'),discover?btn('Join space',async()=>{if(!confirm('Join '+s.name+'?'))return;try{await request(endpoint('join_space'),{server_id:Number(s.id)});toast('Joined '+s.name+'.');await load();navigate('spaces');}catch(e){toast(e.message);}}):el('div',{class:'lw-row-actions'},link('Open space ↗',chat(s.id)),fac?btn('Manage',async()=>{sid=Number(s.id);await load();navigate('permissions');}):null)));}
 function noteRow(n){return row(n.title,String(n.content||'').slice(0,180),date(n.updated_at),[btn('Edit',()=>noteForm(n))]);}
 function sessionRow(s){return row(s.title,s.description,date(s.scheduled_start)+' · '+s.server_name,[link('Open channel',chat(s.server_id,s.channel_id))]);}
-function notificationRow(n){return row(n.title,n.body,date(n.created_at),[el('span',{class:'lw-badge'},Number(n.is_read)?'Read':'Unread')]);}
+function notificationRow(n) {
+  const actions = [el('span', {class:'lw-badge'}, Number(n.is_read) ? 'Read' : 'Unread')];
+  const prefix = new URL(base || '/', location.origin).pathname.replace(/\/$/, '');
+  const target = String(n.link_url || '');
+  if (target.startsWith('/') && !target.startsWith('//')) {
+    const url = new URL(target, location.origin);
+    const path = url.pathname;
+    const page = url.searchParams.get('page');
+    const invitation = path === prefix + '/modules/student/dashboard.php' && page === 'studygroupinvites';
+    const organizer = path === prefix + '/modules/facilitator/dashboard.php' && page === 'studygroups';
+    const group = path === prefix + '/modules/chat/chat.php' && url.searchParams.has('group_id') && n.title === 'Study group chat is ready';
+    if (url.origin === location.origin && (invitation || organizer || group)) {
+      actions.push(el('a', {class:'lw-button', href:url.href}, 'Open study group'));
+    }
+  }
+  return row(n.title, n.body, date(n.created_at), actions);
+}
 function facilitatorOverview() {
   const space = available('spaces') ? items('spaces').find(item => Number(item.id) === sid) : null;
   const active = items('members').filter(member => Number(member.messages) > 0).length;
@@ -97,7 +113,7 @@ case 'resources':listPage('resources','Shared resources',n=>row(n.title,'',n.ser
 case 'calendar':listPage('calendar','My planner',n=>row(n.title,n.description,n.event_type.replaceAll('_',' ')+' · '+date(n.starts_at)),btn('Add event',calendarForm,true));break;
 case 'notifications':listPage('notifications','Your updates',notificationRow,btn('Mark all as read',async()=>{try{await request(endpoint('read_notifications'),{});await load();toast('Notifications marked as read.');}catch(e){toast(e.message);}}));break;
 case 'members':{if(!available('members')){view.append(empty('Participation unavailable','Choose a space and refresh.'));break;}const rows=filtered(items('members'));view.append(panel('Members & participation','Messages in the last 30 days. Owner excluded. Up to 500 current members.',rows.length?paginate(rows,r=>table(['Member','Space role','Messages','Last message'],r.map(n=>[n.full_name||n.username,n.server_role,Number(n.messages),date(n.last_message)]))):empty('No members match this view'),link('Open space members',chat(sid))));break;}
-case 'studygroups':studyGroups();break;case 'tools':toolsPage();break;case 'help':helpPage();break;case 'profile':case 'workspace':case 'monitor':case 'banned':case 'spacesettings':case 'facaccess':learningTool();break;case 'activity':activity();break;case 'announcements':case 'reports':case 'permissions':renderExtra();break;case 'preferences':preferences();break;
+case 'studygroups':studyGroups();break;case 'studygroupinvites':view.append(studyInvitationList());break;case 'tools':toolsPage();break;case 'help':helpPage();break;case 'profile':case 'workspace':case 'monitor':case 'banned':case 'spacesettings':case 'facaccess':learningTool();break;case 'activity':activity();break;case 'announcements':case 'reports':case 'permissions':renderExtra();break;case 'preferences':preferences();break;
 }}
 function toolsPage(){const entries=[['My notes','Capture and revise your private notes.','notes'],['My planner','Organize study time, deadlines, and exams.','calendar'],['Study sessions','Find scheduled sessions in accessible channels.','sessions'],['Resources','Open files shared in your channels.','resources'],['Documents & whiteboards','Browse public collaboration items you can access.','workspace'],['Learning profile','Keep your study preferences current.','profile'],...(fac?[['Space monitor','Inspect message participation in the selected space.','monitor'],['Reports','Review evidence and choose a recorded action.','reports'],['Banned users','Review active bans and restore eligibility to join.','banned'],['Space permissions','Manage how your members collaborate.','permissions'],['Space settings','Update this space’s name, visibility, and channel access.','spacesettings'],['Announcements','Publish an update to your selected space.','announcements']]:[['Discover spaces','Join a public learning community.','discover'],['My activity','View your recorded message activity.','activity'],...(cfg.role==='student'?[['Facilitator access','Submit proof for an administrator to review.','facaccess']]:[])])];view.append(el('div',{class:'lw-card-grid'},entries.map(([title,detail,p])=>el('article',{class:'lw-space-card'},el('span',{class:'lw-badge'},'Learning workflow'),el('h3',{},title),el('p',{},detail),btn('Open '+title,()=>navigate(p))))),el('div',{style:'margin-top:20px'},panel('Collaboration modules','Dedicated tools for your next study task.',el('div',{class:'lw-row-actions'},link('Messages & channels','/modules/chat/chat.php'),link('Collaboration hub','/modules/collaboration/index.php'),link('Colors & appearance','/modules/chat/settings.php?section=appearance'),link('Academic library','/modules/library/library.php'),btn('Jarred assistant',()=>window.openModal('aiModal')),!fac?btn('Find study buddies',()=>window.openModal('findBuddiesModal')):null))));}
 function studyGroups() {
@@ -113,10 +129,33 @@ function studyGroups() {
   const submit = el('button', {type:'submit', class:'primary'}, 'Suggest groups');
   const status = el('p', {role:'status'});
   const results = el('div', {class:'lw-card-grid'});
-  function renderGroup(title, members) {
-    return el('article', {class:'lw-space-card'},
-      el('h3', {}, title),
+  const invitations = studyInvitationList(selected);
+  function renderGroup(title, members, group = null) {
+    const card = el('article', {class:'lw-space-card'}, el('h3', {}, title),
       el('ol', {}, members.map(member => el('li', {}, member.name + ' (@' + member.username + ')'))));
+    if (!group) return card;
+
+    const reason = el('p', {}, group.justification);
+    const feedback = el('p', {role:'status'});
+    const key = crypto.randomUUID();
+    const send = btn('Invite this group', async () => {
+      send.disabled = true;
+      feedback.textContent = 'Sending invitations…';
+      try {
+        await request('/API/study-groups/invitations.php', {
+          action:'propose', server_id:selected, group_size:Number(groupSize.value),
+          member_ids:members.map(member => member.id), request_key:key
+        });
+        send.textContent = 'Invitations sent';
+        feedback.textContent = 'Waiting for every student to respond.';
+        if (invitations.isConnected && selected === sid) invitations.refresh();
+      } catch (error) {
+        feedback.textContent = error.message;
+        send.disabled = false;
+      }
+    }, true);
+    card.append(reason, el('footer', {}, send), feedback);
+    return card;
   }
   const form = el('form', {class:'lw-form-grid', onsubmit:async event => {
     event.preventDefault();
@@ -136,13 +175,11 @@ function studyGroups() {
         status.textContent = 'There are no eligible student members in this space.';
         return;
       }
-      const description = draft.basis === 'profile_compatibility'
-        ? 'Based on available study profiles.' : 'Balanced by roster size.';
       status.textContent = draft.groups.length
-        ? draft.groups.length + (draft.groups.length === 1 ? ' suggested group. ' : ' suggested groups. ') + description
+        ? draft.groups.length + (draft.groups.length === 1 ? ' suggested group.' : ' suggested groups.')
         : 'Add at least two eligible student members to form a group.';
       results.replaceChildren(
-        ...draft.groups.map(group => renderGroup('Group ' + group.group, group.members)),
+        ...draft.groups.map(group => renderGroup('Group ' + group.group, group.members, group)),
         ...(draft.unassigned.length ? [renderGroup('Needs a group', draft.unassigned)] : [])
       );
     } catch (error) {
@@ -157,7 +194,69 @@ function studyGroups() {
     status.textContent = '';
   });
   view.append(panel('Suggest groups for ' + space.name, 'Review the suggestions before assigning students.',
-    el('div', {}, form, status, results)));
+    el('div', {}, form, status, results)), invitations);
+}
+function studyInvitationList(space = null) {
+  const organizer = space !== null;
+  const root = '/API/study-groups/invitations.php';
+  const query = new URLSearchParams();
+  const focus = Number(new URL(location.href).searchParams.get('invite_id'));
+  if (organizer) query.set('server_id', space);
+  else if (Number.isSafeInteger(focus) && focus > 0) query.set('invite_id', focus);
+  const list = el('div', {}, empty('Loading invitations…'));
+  const section = panel(organizer ? 'Invitations sent' : 'Your invitations',
+    organizer ? '' : 'A group chat opens after everyone accepts.', list);
+  let generation = 0;
+  section.refresh = async () => {
+    const current = ++generation;
+    try {
+      const response = await request(root + '?' + query);
+      if (current !== generation || !section.isConnected) return;
+      const invitations = response.data.invitations;
+      list.replaceChildren(...(invitations.length ? invitations.map(invite => {
+        const status = {
+          pending: invite.response === 'accepted' ? 'You accepted. Waiting for the other students.' : 'Waiting for responses',
+          declined: 'Invitation declined',
+          withdrawn: 'Invitation closed',
+          created: 'Group chat created'
+        }[invite.state];
+        const actions = el('div', {class:'lw-row-actions'});
+        const notice = el('p', {role:'status'});
+        const respond = async body => {
+          const buttons = actions.querySelectorAll('button');
+          buttons.forEach(button => {button.disabled = true;});
+          try {
+            await request(root, body);
+            await section.refresh();
+          } catch (error) {
+            notice.textContent = error.message;
+            buttons.forEach(button => {button.disabled = false;});
+          }
+        };
+
+        if (invite.state === 'pending' && organizer) {
+          actions.append(btn('Withdraw invitation', () => respond({action:'withdraw', server_id:space, invite_id:Number(invite.id)})));
+        } else if (invite.state === 'pending' && invite.response === 'pending') {
+          actions.append(
+            btn('Accept', () => respond({action:'respond', invite_id:Number(invite.id), response:'accepted'}), true),
+            btn('Decline', () => respond({action:'respond', invite_id:Number(invite.id), response:'declined'}))
+          );
+        } else if (!organizer && invite.state === 'created' && Number(invite.dm_group_id) > 0) {
+          actions.append(link('Open group messages', '/modules/chat/chat.php?group_id=' + Number(invite.dm_group_id), true));
+        }
+        return el('article', {class:'lw-row'},
+          el('div', {}, el('h3', {}, invite.name), el('p', {}, invite.justification),
+            el('p', {}, invite.member_names.join(', ')),
+            el('small', {}, status + ' · ' + invite.accepted_count + '/' + invite.member_names.length + ' accepted'),
+            notice),
+          actions);
+      }) : [empty('No study group invitations yet')]));
+    } catch (error) {
+      if (current === generation) list.replaceChildren(empty('Could not load invitations', error.message), btn('Retry', section.refresh));
+    }
+  };
+  section.refresh();
+  return section;
 }
 function toolEndpoint(action){return '/API/student/tools.php?mode='+cfg.mode+'&action='+action+'&server_id='+(action==='monitor'&&monitorOnlyId?monitorOnlyId:sid);}
 async function fetchTool(p){const selected=sid,g=generation,key=p+':'+selected;toolLoading.add(key);try{const action=p==='spacesettings'?'settings':p;const r=await request(p==='facaccess'?'/API/facilitator/status.php':toolEndpoint(action));if(g!==generation||selected!==sid)return;toolData[key]=p==='facaccess'?r:r.data;}catch(e){if(g===generation&&selected===sid)toolData[key]={error:e.message};}finally{toolLoading.delete(key);if(g===generation&&selected===sid)render();}}
