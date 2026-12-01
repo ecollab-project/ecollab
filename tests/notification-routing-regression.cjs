@@ -9,6 +9,8 @@ async function click(n){actions=[];w.eval('window.__testNOTIF.items='+JSON.strin
 assert.deepEqual(await click({type:'message',link_url:'https://ecollab.test/modules/chat/chat.php?dm=20'}),[['dm',2]],'old DM links open exact conversation instead of unread stranger');
 assert.deepEqual(await click({type:'message',actor_id:4,link_url:'/modules/chat/chat.php?partner_id=4&message_id=8'}),[['dm',4]]);
 assert.deepEqual(await click({type:'message',link_url:'/modules/chat/chat.php?group_id=6'}),[['group',6]]);
+assert.deepEqual(await click({type:'system',title:'Study group chat is ready',link_url:'/modules/chat/chat.php?group_id=17'}),[['group',17]]);
+assert.equal(w.__notificationUrl('/modules/student/dashboard.php?page=studygroupinvites&invite_id=7')?.searchParams.get('invite_id'),'7');
 assert.deepEqual(await click({type:'message',link_url:'/modules/chat/chat.php?thread_id=9'}),[['view','threads'],['thread',9]]);
 assert.deepEqual(await click({type:'system',link_url:'/modules/chat/chat.php?partner_id=2&missed_call=7'}),[['dm',2]]);
 assert.deepEqual(await click({type:'message',link_url:'https://evil.test/modules/chat/chat.php?partner_id=2'}),[]);

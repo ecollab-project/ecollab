@@ -4,6 +4,8 @@ require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/database/config/db.php';
 require_once dirname(__DIR__, 2) . '/security/middleware/AuthMiddleware.php';
 
+require_once ROOT_PATH . '/services/DmGroupService.php';
+
 header('Content-Type: application/json');
 AuthMiddleware::startSession();
 $me = AuthMiddleware::requireAuth(true);
@@ -69,15 +71,7 @@ try {
         }
 
         $db->beginTransaction();
-        $db->prepare('INSERT INTO dm_groups (name, created_by) VALUES (:name, :uid)')
-            ->execute([':name' => $name, ':uid' => $uid]);
-        $groupId = (int)$db->lastInsertId();
-
-        $addMember = $db->prepare('INSERT INTO dm_group_members (group_id, user_id, role) VALUES (:gid, :uid, :role)');
-        $addMember->execute([':gid' => $groupId, ':uid' => $uid, ':role' => 'owner']);
-        foreach ($validIds as $mid) {
-            $addMember->execute([':gid' => $groupId, ':uid' => $mid, ':role' => 'member']);
-        }
+        $groupId = DmGroupService::create($db, $uid, $name, [$uid, ...$validIds]);
         $db->commit();
 
         echo json_encode(['success' => true, 'group_id' => $groupId]);
