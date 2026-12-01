@@ -290,22 +290,6 @@
   $('preferencesForm').addEventListener('submit',event=>{event.preventDefault();preferences={theme:$('workspaceTheme').value,refresh:Number($('workspaceInterval').value),compact:$('workspaceCompact').checked};try{localStorage.setItem(storageKey,JSON.stringify(preferences));applyPreferences();toast('Workspace preferences saved.');}catch(_){toast('Browser storage is unavailable. Preferences were not saved.',true);}});
   async function submitForm(form,handler){if(saving)return;saving=true;const submit=form.querySelector('[type=submit]');submit.disabled=true;try{await handler(Object.fromEntries(new FormData(form)));}catch(error){toast(error.message,true);}finally{saving=false;submit.disabled=false;}}
   $('passwordForm').addEventListener('submit',event=>{event.preventDefault();submitForm(event.currentTarget,async values=>{await request('/API/auth/change-password.php',{body:values});event.target.reset();toast('Password changed successfully.');});});
-  $('groupForm').addEventListener('submit',event=>{
-    event.preventDefault();
-    submitForm(event.currentTarget,async values=>{
-      if(!values.topic.trim()&&!values.task.trim())throw new Error('Provide a topic or task.');
-      $('groupStatus').textContent='Generating…';
-      try {
-        const result=await request('/API/admin/group-recommendations.php',{body:{...values,group_size:Number(values.group_size)},timeout:55000});
-        $('groupStatus').textContent=(result.model||'Local model')+' · '+number(result.candidate_count)+' candidates';
-        const groups=(result.groups||[]).map((group,index)=>{
-          const members=node('div',{class:'workspace-tags'},group.members.map(member=>node('span',{class:'workspace-tag',text:(member.name||member.username)+' · '+member.role})));
-          return reviewCard('Suggested group '+(index+1),'Suggested','Human review required',node('div',{},node('p',{text:group.reason||''}),members));
-        });
-        $('groupResults').replaceChildren(...(groups.length?groups:[empty(result.message||'No valid group returned.')]));
-      } catch(error) { $('groupStatus').textContent='Recommendation unavailable';throw error; }
-    });
-  });
   $('announcementForm').addEventListener('submit',event=>{event.preventDefault();if(saving)return;const form=event.currentTarget,values=Object.fromEntries(new FormData(form));const server=Number(values.server_id);if(!Number.isSafeInteger(server)||server<1){toast('Select a server.',true);return;}const serverName=$('announcementServer').selectedOptions[0].textContent;openDialog('Publish announcement',[node('p',{text:'Publish to the announcement channels in '+serverName+'?'}),node('blockquote',{text:values.title+'\n\n'+values.message})],async()=>{await request('/API/admin/workspace.php',{body:{action:'announcement',...values,server_id:server}});form.reset();$('announcementResult').textContent='Published to '+serverName+'. Saved-message notifications use the existing delivery outbox.';},'Publish now');});
   let monitorId=Math.max(0,Number(new URLSearchParams(location.search).get('server_id'))||0),monitorTab=new URLSearchParams(location.search).get('tab')||'overview',monitorData=null,monitorSequence=0,pickerLoaded=false;
   const monitorState={channels:{page:1,q:''},members:{page:1,q:''},activity:{page:1,q:''},reports:{page:1,q:''}};

@@ -14,7 +14,7 @@ function workspacePager(string $id): void { ?><div class="workspace-pager" data-
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Admin Workspace · <?=htmlspecialchars(APP_NAME)?></title><meta name="csrf-token" content="<?=htmlspecialchars($csrfToken,ENT_QUOTES,'UTF-8')?>">
 <link rel="stylesheet" href="<?=BASE_URL?>/assets/css/account-type-badges.css?v=1"><link rel="stylesheet" href="<?=BASE_URL?>/assets/css/desktop/admin-workspace.css?v=4"><link rel="stylesheet" href="<?=BASE_URL?>/assets/css/desktop/system-capacity.css?v=1">
 <script>window.ECOLLAB_BASE=<?=json_encode(BASE_URL,JSON_HEX_TAG)?>;window.ADMIN_WORKSPACE=<?=json_encode(['userId'=>(int)$user['id'],'role'=>$user['role']],JSON_HEX_TAG)?>;</script>
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script><script defer src="<?=BASE_URL?>/assets/js/admin/workspace.js?v=operations-1"></script><script defer src="<?=BASE_URL?>/assets/js/admin/system-capacity.js?v=1"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script><script defer src="<?=BASE_URL?>/assets/js/admin/workspace.js?v=operations-2"></script><script defer src="<?=BASE_URL?>/assets/js/admin/system-capacity.js?v=1"></script>
 <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/device-layout.css?v=1">
 <script defer src="<?= BASE_URL ?>/assets/js/device-layout.js?v=1"></script>
 <script defer src="<?= BASE_URL ?>/assets/js/mobile-viewport.js?v=2"></script>
@@ -58,7 +58,7 @@ function workspacePager(string $id): void { ?><div class="workspace-pager" data-
       <p class="workspace-mini-note">Compatibility scores describe how closely profiles match.</p>
     </article>
   </div>
-<article class="card"><div class="card-header"><h2>Recommend a study group</h2></div><form id="groupForm" class="workspace-form"><label>Topic<input name="topic" maxlength="200" placeholder="e.g. Database normalization"></label><label>Group size<select name="group_size"><?php for($i=2;$i<=8;$i++):?><option<?=$i===4?' selected':''?>><?=$i?></option><?php endfor;?></select></label><label class="workspace-full">Task or objective<textarea name="task" maxlength="2000" rows="3" placeholder="What should the group work on?"></textarea></label><div class="workspace-full"><button class="btn-primary" type="submit">Recommend group</button><span id="groupStatus" role="status"></span></div></form><div id="groupResults" class="workspace-review-list"></div></article></section>
+</section>
 <?php include ROOT_PATH.'/includes/layout/admin-system-capacity.php'; ?>
 <section class="page-section" id="page-syshealth">
   <div class="workspace-page-heading"><div><h1>VPS monitoring</h1><p>Track resources on the eCollab host and check platform services.</p></div>

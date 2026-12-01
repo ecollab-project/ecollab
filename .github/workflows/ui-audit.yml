@@ -28,6 +28,7 @@ jobs:
           node tests/chat-timeline-regression.cjs
           node tests/learning-workspace-ui-regression.cjs
           php tests/learning-workspace-regression.php
+          php tests/facilitator-study-groups.php
           php tests/pinned-attachments-regression.php
           php tests/peer-top-regression.php
           php tests/whiteboard-presence-regression.php

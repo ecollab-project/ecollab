@@ -58,7 +58,7 @@ try{
 
     $policy=(new JarredCapabilityPolicy())->context($uid,$serverId?:null,['surface'=>'facilitator_dashboard']);
     $groupEvidence=null;
-    if($serverId>0 && preg_match('/\\b(group|groups|grouping|team|teams|compatib|match students)\\b/i',$prompt)){
+    if($user['role']==='facilitator' && $serverId>0 && preg_match('/\\b(group|groups|grouping|team|teams|compatib|match students)\\b/i',$prompt)){
         $requestedSize=4;
         if(preg_match('/\\b(?:groups? of|team(?:s)? of)\\s*(\\d{1,2})\\b/i',$prompt,$m)) $requestedSize=(int)$m[1];
         $groupEvidence=(new JarredGroupRecommendationService())->recommend($uid,$serverId,$requestedSize);
