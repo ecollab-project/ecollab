@@ -3,8 +3,9 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/database/config/db.php';
 require_once __DIR__ . '/PeerMatchingService.php';
+require_once __DIR__ . '/PeerIntelligenceService.php';
 
-/** Draft study groups for students in an owned space, using declared profiles when available. */
+/** Draft study groups for students in an owned space, using matching signals when available. */
 final class JarredGroupRecommendationService
 {
     private const PROFILE_SCORING_LIMIT = 150;
@@ -24,11 +25,19 @@ final class JarredGroupRecommendationService
         $count = count($students);
         $engine = new PeerMatchingService();
         $profiles = [];
+        $adaptiveProfiles = [];
+        $intelligence = new PeerIntelligenceService($this->db);
         if ($count >= 2 && $count <= self::PROFILE_SCORING_LIMIT && count($profileIds) >= 2) {
+            $adaptiveProfiles = array_filter($intelligence->profiles($profileIds), [PeerIntelligenceService::class, 'ready']);
             $profiles = array_filter($engine->loadProfiles($this->db, $profileIds, false),
-                static fn(array $profile): bool => $profile['subjects'] || $profile['interests'] || $profile['hobbies'] || $profile['prefs']);
+                static fn(array $profile, int $id): bool => $profile['subjects'] || $profile['interests']
+                    || $profile['hobbies'] || $profile['prefs'] || isset($adaptiveProfiles[$id]), ARRAY_FILTER_USE_BOTH);
         }
 
+        $scorePair = static function (int $a, int $b) use ($engine, $intelligence, $profiles, $adaptiveProfiles): array {
+            $base = $engine->scoreProfiles($profiles[$a], $profiles[$b]);
+            return $intelligence->adjust($base, $adaptiveProfiles[$a] ?? null, $adaptiveProfiles[$b] ?? null, false);
+        };
         $groups = [];
         $unassigned = [];
         if ($count > 0) {
@@ -51,7 +60,7 @@ final class JarredGroupRecommendationService
                     if (isset($profiles[$student['id']])) {
                         foreach ($members as $member) {
                             if (!isset($profiles[$member['id']])) continue;
-                            $scores[] = $engine->scoreProfiles($profiles[$student['id']], $profiles[$member['id']])['total'];
+                            $scores[] = $scorePair($student['id'], $member['id'])['total'];
                         }
                     }
                     $score = $scores ? array_sum($scores) / count($scores) : 0.0;
@@ -71,7 +80,7 @@ final class JarredGroupRecommendationService
                     $groups[] = [
                         'group' => count($groups) + 1,
                         'members' => $members,
-                        'justification' => $this->justify($members, $profiles, $engine, $groupSize, $count),
+                        'justification' => $this->justify($members, $profiles, $scorePair, $groupSize, $count),
                     ];
                 }
             }
@@ -122,15 +131,14 @@ final class JarredGroupRecommendationService
         return ['space_name' => $roster[0]['space_name'], 'students' => $students, 'profile_ids' => $profileIds];
     }
 
-    private function justify(array $members, array $profiles, PeerMatchingService $engine, int $size, int $total): string
+    private function justify(array $members, array $profiles, callable $scorePair, int $size, int $total): string
     {
         $signals = [];
         foreach ($members as $i => $member) {
-            $profile = $profiles[$member['id']] ?? null;
-            if (!$profile) continue;
+            if (!isset($profiles[$member['id']])) continue;
             foreach (array_slice($members, $i + 1) as $peer) {
                 if (!isset($profiles[$peer['id']])) continue;
-                foreach ($engine->scoreProfiles($profile, $profiles[$peer['id']])['rule_tags'] as $tag) {
+                foreach ($scorePair($member['id'], $peer['id'])['tags'] as $tag) {
                     $signals[$tag] = ($signals[$tag] ?? 0) + 1;
                 }
             }

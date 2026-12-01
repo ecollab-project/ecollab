@@ -7,6 +7,7 @@ require_once dirname(__DIR__, 2) . '/database/config/db.php';
 require_once dirname(__DIR__, 2) . '/security/middleware/AuthMiddleware.php';
 require_once dirname(__DIR__, 2) . '/services/PeerMatchingService.php';
 require_once dirname(__DIR__, 2) . '/services/PeerSemanticClient.php';
+require_once dirname(__DIR__, 2) . '/services/PeerIntelligenceService.php';
 require_once dirname(__DIR__, 2) . '/security/SecurityHeaders.php';
 require_once dirname(__DIR__, 2) . '/security/rate-limit/RateLimiter.php';
 
@@ -220,7 +221,9 @@ try {
             if (!$rl['allowed']) $fail('Too many requests', 429);
 
             $profile = $loadProfile($uid, $db);
-            $ready = !empty($profile['subjects']) || !empty($profile['interests']) || !empty($profile['hobbies']);
+            $intelligence = new PeerIntelligenceService($db);
+            $viewerIntelligence = $intelligence->profiles([$uid])[$uid] ?? null;
+            $ready = PeerIntelligenceService::ready($viewerIntelligence) || !empty($profile['subjects']) || !empty($profile['interests']) || !empty($profile['hobbies']);
             if (!$ready) $json([$action === 'get_leaderboard' ? 'leaderboard' : 'matches' => [], 'profile_ready' => false]);
 
             $limit = max(1, min(50, (int)($_GET['limit'] ?? 24)));
@@ -229,20 +232,23 @@ try {
             $minScore = max(0, min(100, (float)($_GET['min_score'] ?? 0)));
             $sort = (string)($_GET['sort'] ?? 'score');
 
+            $candidateOrder = $intelligence->candidateOrder($uid, $viewerIntelligence);
             $users = $db->prepare("SELECT u.id, u.username, u.full_name, u.role, u.avatar_url, u.avatar_color_gradient, u.bio,CASE WHEN NOT EXISTS(SELECT 1 FROM user_settings privacy WHERE privacy.user_id=u.id AND privacy.activity_status=0) THEN u.is_online ELSE 0 END AS is_online
                 FROM users u
                 WHERE u.id != ? AND u.deleted_at IS NULL AND u.status NOT IN ('banned','suspended','deactivated') AND COALESCE(u.is_system, 0) = 0
                   AND NOT EXISTS (SELECT 1 FROM user_settings us WHERE us.user_id=u.id AND us.ai_matching=0)
-                ORDER BY is_online DESC, u.last_active_at DESC LIMIT 100");
+                ORDER BY {$candidateOrder}is_online DESC, u.last_active_at DESC LIMIT 100");
             $users->execute([$uid]);
             $service = new PeerMatchingService();
             $matches = [];
 
             $candidates = $users->fetchAll(PDO::FETCH_ASSOC);
             $profilesById = $service->loadProfiles($db, array_column($candidates, 'id'));
-            $candidates = array_values(array_filter($candidates, static function ($candidate) use ($profilesById, $style, $role) {
+            $adaptiveProfiles = $viewerIntelligence ? $intelligence->profiles(array_column($candidates, 'id')) : [];
+            $candidates = array_values(array_filter($candidates, static function ($candidate) use ($profilesById, $adaptiveProfiles, $style, $role) {
                 $candidateProfile = $profilesById[(int)$candidate['id']];
-                $ready = $candidateProfile['subjects'] || $candidateProfile['interests'] || $candidateProfile['hobbies'];
+                $ready = PeerIntelligenceService::ready($adaptiveProfiles[(int)$candidate['id']] ?? null)
+                    || $candidateProfile['subjects'] || $candidateProfile['interests'] || $candidateProfile['hobbies'];
                 return $ready && ($style === '' || ($candidateProfile['prefs']['study_style'] ?? '') === $style)
                     && ($role === '' || (string)$candidate['role'] === $role);
             }));
@@ -256,6 +262,7 @@ try {
                 $candidateProfile = $profiles[$index];
 
                 $score = $service->scoreProfiles($profile, $candidateProfile, $semantic[$index]);
+                $score = $intelligence->adjust($score, $viewerIntelligence, $adaptiveProfiles[$cid] ?? null);
                 if ($score['total'] < $minScore) continue;
 
                 $a = min($uid, $cid); $b = max($uid, $cid);
@@ -292,6 +299,7 @@ try {
                     'shared_interests'=>$sharedInterests,
                     'shared_hobbies'=>$sharedHobbies,
                     'tags'=>$score['tags'],
+                    '_peer_intelligence'=>$score['_peer_intelligence'] ?? null,
                     'components'=>['subjects'=>$score['subjects'],'style'=>$score['style'],'interests'=>$score['interests'],'hobbies'=>$score['hobbies'],'semantic'=>$score['semantic'],'behavior'=>$score['behavior'],'weights'=>$score['weights']],
                     'avatar_url'=>(string)($candidate['avatar_url'] ?? ''),
                     'grad'=>(string)($candidate['avatar_color_gradient'] ?? '#a855f7,#ec4899'),
@@ -319,11 +327,11 @@ try {
                     'shared_interests'=>count($match['shared_interests']),
                     'shared_hobbies'=>count($match['shared_hobbies']),
                     ...$loadRelationship($uid, $match['id']),
-                ], array_slice($matches, 0, 20)), 'profile_ready'=>true]);
+                ], $intelligence->record($uid, array_slice($matches, 0, 20))), 'profile_ready'=>true]);
             }
             $visibleMatches = array_map(
                 static fn(array $match): array => [...$match, ...$loadRelationship($uid, $match['id'])],
-                array_slice($matches, 0, $limit),
+                $intelligence->record($uid, array_slice($matches, 0, $limit)),
             );
             $json(['matches'=>$visibleMatches, 'profile_ready'=>true]);
 
@@ -471,7 +479,10 @@ try {
             $mine = $hydrateTags($profiles[$uid], $db);
             $their = $hydrateTags($profiles[$peerId], $db);
             $semantic=(new PeerSemanticClient($db))->scores($mine,[$their]);
-            $score=(new PeerMatchingService())->scoreProfiles($mine,$their,$semantic[0]);
+            $score=$service->scoreProfiles($mine,$their,$semantic[0]);
+            $intelligence = new PeerIntelligenceService($db);
+            $adaptiveProfiles = $intelligence->profiles([$uid, $peerId]);
+            $score = $intelligence->adjust($score, $adaptiveProfiles[$uid] ?? null, $adaptiveProfiles[$peerId] ?? null);
             $json([
                 ...$loadRelationship($uid, $peerId),
                 'score'=>['total'=>$score['total'],'subjects'=>$score['subjects'],'style'=>$score['style'],'interests'=>$score['interests'],'hobbies'=>$score['hobbies'],'semantic'=>$score['semantic'],'behavior'=>$score['behavior'],'weights'=>$score['weights']],

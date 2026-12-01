@@ -8,6 +8,7 @@ on:
       - 'services/Peer*.php'
       - 'API/chat/get-matches.php'
       - 'API/chat/peer-match.php'
+      - 'API/chat/peer-intelligence.php'
       - 'tests/peer-*.php'
       - '.github/workflows/peer-ml.yml'
   workflow_dispatch:
@@ -31,6 +32,7 @@ jobs:
           php tests/peer-ml-regression.php
           php tests/peer-behavior-regression.php
           php tests/peer-top-regression.php
+          php tests/peer-intelligence-regression.php
       - name: JavaScript syntax
         run: node --check assets/js/chat/peer-matching.js
       - name: Python similarity and HTTP contract

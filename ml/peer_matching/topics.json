@@ -1,0 +1,20 @@
+{
+  "sql": "SQL databases, queries, joins and normalization",
+  "networking": "computer networking, subnetting, routers and network configuration",
+  "php": "PHP web programming, PDO and server-side development",
+  "javascript": "JavaScript and browser programming",
+  "python": "Python programming and scripting",
+  "java": "Java and object-oriented programming",
+  "c": "C programming and pointers",
+  "cpp": "C++ programming and algorithms",
+  "html_css": "HTML, CSS and web layouts",
+  "algorithms": "data structures, algorithms and complexity",
+  "statistics": "probability, statistics and data analysis",
+  "calculus": "calculus, derivatives and integrals",
+  "linux": "Linux, command line and shell scripting",
+  "machine_learning": "machine learning, feature engineering and model evaluation",
+  "cybersecurity": "cybersecurity concepts and defensive security",
+  "electronics": "electronics, Arduino and microcontrollers",
+  "writing": "academic writing, citations and research methods",
+  "design": "interface design, user experience and accessibility"
+}

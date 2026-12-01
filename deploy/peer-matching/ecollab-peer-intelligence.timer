@@ -1,0 +1,10 @@
+[Unit]
+Description=Refresh due eCollab adaptive profiles on a rotating schedule
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Asia/Manila
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

@@ -142,3 +142,24 @@ check((int)$db->query('SELECT COUNT(*) FROM dm_groups')->fetchColumn() === 1, 'A
 check((int)$db->query("SELECT COUNT(*) FROM notifications WHERE title='Study group chat is ready' AND link_url LIKE '%group_id=%'")->fetchColumn()
     === count($group) + 1, 'Every consenting student receives the private chat link');
 echo "Study group invitation, consent, notification and group chat checks passed.\n";
+
+putenv('PEER_INTELLIGENCE_ENABLED=1');
+$db->exec("ALTER TABLE user_settings ADD COLUMN profile_visibility TEXT;
+CREATE TABLE peer_intelligence_preferences (user_id INTEGER PRIMARY KEY, enabled INTEGER, revision INTEGER);
+CREATE TABLE peer_intelligence_profiles (user_id INTEGER PRIMARY KEY, revision INTEGER, features TEXT, refreshed_at TEXT);
+INSERT INTO peer_intelligence_preferences VALUES (20,1,1),(23,1,1),(4,1,1);");
+$adaptive = json_encode(['topics'=>['php'=>2], 'learn'=>['php'=>2], 'help'=>['php'=>2], 'confidence'=>.8]);
+$store = $db->prepare('INSERT INTO peer_intelligence_profiles VALUES (?,1,?,?)');
+foreach ([20,23,4] as $id) {
+    $store->execute([$id,$adaptive,gmdate('Y-m-d H:i:s')]);
+}
+$groups = $service->recommend(1, 10)['groups'];
+$reasons = implode(' ', array_column($groups, 'justification'));
+check(str_contains($reasons, 'similar observed study topics'), 'Facilitator grouping did not use consented topic evidence.');
+check(!str_contains(strtolower($reasons), 'php'), 'A facilitator justification exposed a private inferred topic.');
+check(!in_array(4, array_column(array_merge(...array_column($groups, 'members')), 'id'), true),
+    'Adaptive signals pulled a student from another space.');
+$db->exec('UPDATE peer_intelligence_preferences SET enabled=0 WHERE user_id=23');
+$reasons = implode(' ', array_column($service->recommend(1, 10)['groups'], 'justification'));
+check(!str_contains($reasons, 'similar observed study topics'), 'Grouping used a revoked profile.');
+echo "Facilitator adaptive group reasons and space boundaries passed.\n";
