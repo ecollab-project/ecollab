@@ -50,6 +50,12 @@ $client->reply=['version'=>'semantic-v1','scores'=>[80]];
 check($client->scores($profile, [[]]) === [null], 'Empty candidate has no ML score');
 $client->throws=true;
 check($client->scores($profile, [$profile]) === [null], 'Timeout fallback');
+$_ENV['PEER_ML_TOKEN'] = 'fixture-token';
+$_ENV['PEER_ML_URL'] = 'http://127.0.0.1:8091';
+check(PeerSemanticClient::configuredUrl() === $_ENV['PEER_ML_URL'], 'Health and scoring use the configured loopback URL');
+$_ENV['PEER_ML_TOKEN'] = '';
+check(PeerSemanticClient::configuredUrl() === null, 'Missing service token is not a configured peer scorer');
+unset($_ENV['PEER_ML_TOKEN'], $_ENV['PEER_ML_URL']);
 if (class_exists(PDO::class) && in_array('sqlite', PDO::getAvailableDrivers(), true)) {
     $db = new PDO('sqlite::memory:');
     $db->exec('CREATE TABLE admin_operations_settings (id INTEGER PRIMARY KEY, revision INTEGER, peer_rules_only INTEGER);

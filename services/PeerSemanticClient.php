@@ -13,6 +13,20 @@ class PeerSemanticClient
         return filter_var($_ENV['PEER_ML_ENABLED'] ?? getenv('PEER_ML_ENABLED') ?: false, FILTER_VALIDATE_BOOLEAN);
     }
 
+    public static function configuredUrl(): ?string
+    {
+        $url = (string)($_ENV['PEER_ML_URL'] ?? getenv('PEER_ML_URL') ?: 'http://127.0.0.1:8091');
+        $token = self::token();
+        // Fixed numeric loopback keeps profile scoring on the host.
+        return preg_match('~^http://127\.0\.0\.1:[0-9]{1,5}/?$~D', $url)
+            && $token !== '' && !preg_match('/[\r\n]/', $token) ? $url : null;
+    }
+
+    private static function token(): string
+    {
+        return (string)($_ENV['PEER_ML_TOKEN'] ?? getenv('PEER_ML_TOKEN') ?: '');
+    }
+
     public static function profileText(array $profile): string
     {
         $labels = [];
@@ -64,11 +78,9 @@ class PeerSemanticClient
     protected function request(array $payload): array
     {
         if (!function_exists('curl_init')) return [];
-        $url = (string)($_ENV['PEER_ML_URL'] ?? getenv('PEER_ML_URL') ?: 'http://127.0.0.1:8091');
-        // Fixed numeric loopback prevents accidental external profile disclosure/SSRF.
-        if (!preg_match('~^http://127\.0\.0\.1:[0-9]{1,5}/?$~D', $url)) return [];
-        $token = (string)($_ENV['PEER_ML_TOKEN'] ?? getenv('PEER_ML_TOKEN') ?: '');
-        if ($token === '' || preg_match('/[\r\n]/', $token)) return [];
+        $url = self::configuredUrl();
+        if ($url === null) return [];
+        $token = self::token();
         $timeout = $this->settings()['peer_timeout_ms'];
         $ch = curl_init(rtrim($url, '/') . '/v1/similarity');
         $response = '';

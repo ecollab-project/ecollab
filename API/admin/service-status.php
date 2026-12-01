@@ -28,11 +28,13 @@ try {
 } catch (Throwable) {
     // Other service probes can still report their independent results.
 }
-$ml = $enabled && $rulesOnly === false ? localProbe((string)env('PEER_ML_URL', 'http://127.0.0.1:8091'), '/health') : null;
+$mlUrl = $enabled && $rulesOnly === false ? PeerSemanticClient::configuredUrl() : null;
+$ml = $mlUrl === null ? null : localProbe($mlUrl, '/health');
 $services['matching'] = match (true) {
     !$enabled => ['state' => 'disabled', 'detail' => 'Semantic scoring is disabled by the VPS configuration'],
     $rulesOnly === true => ['state' => 'disabled', 'detail' => 'Rule-based matching selected in operations settings'],
     $rulesOnly === null => ['state' => 'unavailable', 'detail' => 'Matching settings could not be read'],
+    $mlUrl === null => ['state' => 'degraded', 'detail' => 'Check the loopback endpoint and service token on the VPS'],
     ($ml['ready'] ?? null) === true && ($ml['version'] ?? null) === 'semantic-v1'
         => ['state' => 'ready', 'detail' => 'Semantic service reports ready · semantic-v1'],
     default => ['state' => 'unavailable', 'detail' => 'Semantic scoring check failed · rule-based matching is available'],
