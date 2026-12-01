@@ -83,7 +83,7 @@ try {
             return (bool)($profile['subjects'] || $profile['interests'] || $profile['hobbies']);
         }));
         $orderedProfiles = array_map(static fn(array $candidate) => $profiles[(int)$candidate['id']], $users);
-        $semantic = (new PeerSemanticClient())->scores($currentProfile, $orderedProfiles);
+        $semantic = (new PeerSemanticClient($db))->scores($currentProfile, $orderedProfiles);
         foreach ($users as $index => $candidate) {
             $candidateId = (int)$candidate['id'];
             $candidateProfile = $orderedProfiles[$index];

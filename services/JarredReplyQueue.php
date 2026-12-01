@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/AdminOperationsSettings.php';
+
 /** Durable per-conversation turns. No inference runs in a database transaction. */
 final class JarredReplyQueue
 {
@@ -21,7 +23,7 @@ final class JarredReplyQueue
             $this->guard();$this->recover();
             $q=$this->db->prepare('SELECT id FROM jarred_reply_jobs WHERE active_conversation_id=?');$q->execute([$conversation]);
             if($q->fetchColumn())throw new RuntimeException('Jarred is already preparing a reply in this conversation.',409);
-            $limit=max(5,min(100,(int)(getenv('JARRED_QUEUE_LIMIT')?:20)));
+            $limit=(new AdminOperationsSettings($this->db))->read()['values']['jarred_queue_limit'];
             if((int)$this->db->query('SELECT COUNT(*) FROM jarred_reply_jobs WHERE active_conversation_id IS NOT NULL')->fetchColumn()>=$limit)throw new RuntimeException('Jarred reply queue is full. Please try again shortly.',503);
             $now=$this->now();
             $q=$this->db->prepare('INSERT INTO jarred_reply_jobs(user_id,conversation_id,recipient_id,active_conversation_id,prompt_hash,server_id,surface_json,state,lease_until,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)');
@@ -94,7 +96,7 @@ final class JarredReplyQueue
             if($job['state']==='done')throw new RuntimeException('This question already has a reply.',409);
             if($job['state']!=='failed')return true;
             $q=$this->db->prepare('SELECT id FROM jarred_reply_jobs WHERE active_conversation_id=?');$q->execute([$conversation]);if($q->fetchColumn())throw new RuntimeException('Jarred is already preparing a reply.',409);
-            if((int)$this->db->query('SELECT COUNT(*) FROM jarred_reply_jobs WHERE active_conversation_id IS NOT NULL')->fetchColumn()>=max(5,min(100,(int)(getenv('JARRED_QUEUE_LIMIT')?:20))))throw new RuntimeException('Jarred reply queue is full.',503);
+            if((int)$this->db->query('SELECT COUNT(*) FROM jarred_reply_jobs WHERE active_conversation_id IS NOT NULL')->fetchColumn()>=(new AdminOperationsSettings($this->db))->read()['values']['jarred_queue_limit'])throw new RuntimeException('Jarred reply queue is full.',503);
             $this->db->prepare("UPDATE jarred_reply_jobs SET state='queued',active_conversation_id=conversation_id,attempts=0,worker_token=NULL,lease_until=NULL,error_code=NULL,prompt_hash=?,updated_at=? WHERE id=?")->execute([$prompt===null?$job['prompt_hash']:hash('sha256',$prompt),$this->now(),$job['id']]);return true;
         });
     }

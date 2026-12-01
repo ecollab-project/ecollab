@@ -2,7 +2,8 @@
 $workspaceNav=[
  'Workspace'=>[['overview','Overview','grid'],['users','People','users'],['servers','Spaces','layers'],['courses','Courses & interests','book']],
  'Review'=>[['reports','Reports','flag'],['facilitatorrequests','Facilitator requests','check'],['feedback','Feedback','message']],
- 'Insights'=>[['analytics','Activity insights','chart'],['aimatching','AI & peer matching','spark'],['capacity','System capacity','gauge'],['syshealth','System status','pulse'],['activitylogs','Audit trail','clock']],
+ 'Operations'=>[['syshealth','VPS monitoring','pulse'],['aimatching','AI & ML','spark'],['capacity','System capacity','gauge']],
+ 'Insights'=>[['analytics','Activity insights','chart'],['activitylogs','Audit trail','clock']],
  'Tools'=>[['tools','Tools & workflows','grid'],['monitor','Space monitor','chart'],['announcements','Announcements','megaphone'],['settings','Preferences','settings']]
 ];
 ?>
