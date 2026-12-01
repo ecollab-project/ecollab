@@ -1,15 +1,17 @@
 <?php
 $fac=$learningMode==='facilitator';
+$studyGroups=$fac && ($user['role']??'')==='facilitator';
 $learningName=(string)($user['full_name']?:$user['username']);
 $nav=$fac?['overview'=>['◈','Overview'],'spaces'=>['▦','My spaces'],'members'=>['◎','Members & participation'],'announcements'=>['◉','Announcements'],'sessions'=>['◷','Study sessions'],'resources'=>['▤','Resources'],'reports'=>['⚑','Reports'],'permissions'=>['◇','Space permissions'],'notes'=>['▧','My notes'],'calendar'=>['▦','My planner'],'notifications'=>['◉','Notifications'],'preferences'=>['☷','Preferences']]:['overview'=>['◈','Overview'],'spaces'=>['▦','My spaces'],'discover'=>['⊕','Discover spaces'],'sessions'=>['◷','Study sessions'],'resources'=>['▤','Resources'],'notes'=>['▧','My notes'],'calendar'=>['▦','My planner'],'activity'=>['↗','My activity'],'notifications'=>['◉','Notifications'],'preferences'=>['☷','Preferences']];
 
 $nav+=['tools'=>['◇','Tools & workflows'],'profile'=>['◎','Learning profile'],'workspace'=>['▤','Documents & whiteboards']];
+if($studyGroups)$nav+=['studygroups'=>['◎','Study groups']];
 if($fac)$nav+=['monitor'=>['↗','Space monitor'],'banned'=>['⚑','Banned users'],'spacesettings'=>['☷','Space settings']];
 else if(($user['role']??'')==='student')$nav+=['facaccess'=>['◇','Facilitator access']];
 $nav+=['help'=>['?','Help & policy']];
 $navGroups = $fac ? [
     'Workspace' => ['overview', 'spaces', 'members', 'announcements', 'sessions'],
-    'Teaching tools' => ['resources', 'workspace', 'tools'],
+    'Teaching tools' => [...($studyGroups ? ['studygroups'] : []), 'resources', 'workspace', 'tools'],
     'Space administration' => ['monitor', 'reports', 'permissions', 'banned', 'spacesettings'],
     'Personal' => ['notes', 'calendar', 'notifications', 'profile', 'preferences', 'help'],
 ] : ['' => array_keys($nav)];
@@ -41,6 +43,6 @@ $e=static fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');
 <div id="lw-toast" role="status" hidden></div><dialog id="lw-dialog"><form id="lw-form"><header><h2 id="lw-dialog-title"></h2><button type="button" data-close aria-label="Close dialog">×</button></header><div id="lw-fields"></div><p id="lw-form-error" role="alert"></p><footer><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save</button></footer></form></dialog>
 <div class="mo" id="aiModal" role="dialog" aria-modal="true" aria-label="Jarred study assistant"><div class="md"><div class="mh"><h2>Jarred study assistant</h2><button type="button" onclick="closeModal('aiModal')" aria-label="Close">×</button></div><div class="mb"></div></div></div>
 <div class="mo" id="findBuddiesModal" role="dialog" aria-modal="true" aria-label="Study buddies"><div class="md"><div class="mh"><h2>Find study buddies</h2><button type="button" onclick="closeModal('findBuddiesModal')" aria-label="Close">×</button></div><div class="mb"><p>Match through shared subjects, interests, and study preferences.</p><a href="<?= $e(BASE_URL) ?>/modules/<?= $learningMode ?>/dashboard.php?page=profile">Update your learning profile ↗</a></div></div></div>
-<script>window.ECOLLAB_BASE=<?= json_encode(BASE_URL,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS) ?>;window.LEARNING_WORKSPACE=<?= json_encode(['mode'=>$learningMode,'role'=>$user['role'],'name'=>$learningName,'pages'=>array_map(fn($n)=>$n[1],$nav)],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS) ?>;</script><script src="<?= $e(BASE_URL) ?>/assets/js/learning/workspace.js?v=facilitator-nav-1"></script><script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script><script src="<?= $e(BASE_URL) ?>/assets/js/ai-markdown.js"></script><script src="<?= $e(BASE_URL) ?>/assets/js/ai-session.js?v=settings-speed-1"></script><?php if(!$fac):?><script src="<?= $e(BASE_URL) ?>/assets/js/peer-matching.js?v=1"></script><?php endif;?>
+<script>window.ECOLLAB_BASE=<?= json_encode(BASE_URL,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS) ?>;window.LEARNING_WORKSPACE=<?= json_encode(['mode'=>$learningMode,'role'=>$user['role'],'name'=>$learningName,'pages'=>array_map(fn($n)=>$n[1],$nav)],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_QUOT|JSON_HEX_APOS) ?>;</script><script src="<?= $e(BASE_URL) ?>/assets/js/learning/workspace.js?v=facilitator-groups-1"></script><script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script><script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script><script src="<?= $e(BASE_URL) ?>/assets/js/ai-markdown.js"></script><script src="<?= $e(BASE_URL) ?>/assets/js/ai-session.js?v=settings-speed-1"></script><?php if(!$fac):?><script src="<?= $e(BASE_URL) ?>/assets/js/peer-matching.js?v=1"></script><?php endif;?>
 <?php require ROOT_PATH.'/includes/calls/bootstrap.php'; ?>
 </body></html>

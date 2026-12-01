@@ -1,85 +1,110 @@
 <?php
 declare(strict_types=1);
 
-require_once dirname(__DIR__).'/database/config/db.php';
-require_once dirname(__DIR__).'/services/PeerMatchingService.php';
+require_once dirname(__DIR__) . '/database/config/db.php';
+require_once __DIR__ . '/PeerMatchingService.php';
 
-/**
- * Deterministic facilitator-only grouping recommendations.
- * Current evidence: existing peer-matching profiles. Assessment evidence can
- * be added later without allowing the language model to choose scores.
- */
+/** Draft study groups for students in an owned space, using declared profiles when available. */
 final class JarredGroupRecommendationService
 {
-    private PDO $db;
-    public function __construct(){ $this->db=Database::getInstance(); }
+    private const PROFILE_SCORING_LIMIT = 150;
 
-    public function recommend(int $facilitatorId,int $serverId,int $groupSize=4): array
+    public function __construct(private ?PDO $db = null)
     {
-        $groupSize=max(2,min(8,$groupSize));
-        if(!$this->canManage($facilitatorId,$serverId)) throw new RuntimeException('Facilitator access required.');
-
-        $q=$this->db->prepare("SELECT u.id,COALESCE(NULLIF(u.full_name,''),u.username) name,u.username
-            FROM users u JOIN server_members sm ON sm.user_id=u.id AND sm.server_id=:sid
-            WHERE u.deleted_at IS NULL AND COALESCE(u.is_system,0)=0
-              AND u.status NOT IN ('banned','suspended','deactivated')
-              AND u.role='student' ORDER BY u.id");
-        $q->execute([':sid'=>$serverId]);
-        $students=$q->fetchAll(PDO::FETCH_ASSOC);
-        if(!$students) return ['basis'=>'profile_compatibility','groups'=>[],'unassigned'=>[]];
-
-        $engine=new PeerMatchingService();
-        $profiles = $engine->loadProfiles($this->db, array_column($students, 'id'));
-
-        // Seed groups round-robin, then place each remaining student into the
-        // group with the strongest average compatibility while respecting size.
-        $groupCount=max(1,(int)ceil(count($students)/$groupSize));
-        $groups=array_fill(0,$groupCount,[]);
-        $ordered=$students;
-        foreach($ordered as $i=>$student){
-            if($i<$groupCount){$groups[$i][]=$student;continue;}
-            $best=null;$bestScore=-1.0;
-            foreach($groups as $gi=>$members){
-                if(count($members)>=$groupSize)continue;
-                $scores=[];
-                foreach($members as $m){
-                    $scores[]=(float)$engine->scoreProfiles($profiles[(int)$student['id']],$profiles[(int)$m['id']])['total'];
-                }
-                $avg=$scores?array_sum($scores)/count($scores):0.0;
-                if($avg>$bestScore){$bestScore=$avg;$best=$gi;}
-            }
-            if($best===null)$best=array_key_first($groups);
-            $groups[$best][]=$student;
-        }
-
-        $out=[];
-        foreach($groups as $i=>$members){
-            $pairs=[];
-            for($a=0;$a<count($members);$a++)for($b=$a+1;$b<count($members);$b++){
-                $score=$engine->scoreProfiles($profiles[(int)$members[$a]['id']],$profiles[(int)$members[$b]['id']]);
-                $pairs[]=['a'=>(int)$members[$a]['id'],'b'=>(int)$members[$b]['id'],'score'=>$score['total'],'reasons'=>$score['tags']];
-            }
-            $out[]=[
-                'group'=>$i+1,
-                'members'=>array_map(static fn($s)=>['id'=>(int)$s['id'],'name'=>$s['name'],'username'=>$s['username']],$members),
-                'average_pair_compatibility'=>$pairs?round(array_sum(array_column($pairs,'score'))/count($pairs),2):null,
-                'pair_evidence'=>$pairs,
-            ];
-        }
-        return [
-            'basis'=>'existing deterministic peer profile compatibility only',
-            'assessment_evidence_included'=>false,
-            'groups'=>$out,
-            'note'=>'Assessment-derived skill evidence is not included until real assessment telemetry exists.',
-        ];
+        $this->db ??= Database::getInstance();
     }
 
-    private function canManage(int $uid,int $sid): bool
+    public function recommend(int $facilitatorId, int $serverId, int $groupSize = 4): array
     {
-        $q=$this->db->prepare("SELECT 1 FROM server_members sm JOIN users u ON u.id=sm.user_id
-            WHERE sm.server_id=? AND sm.user_id=? AND
-            (sm.server_role IN ('owner','admin','moderator','facilitator') OR u.role IN ('facilitator','admin','super_admin')) LIMIT 1");
-        $q->execute([$sid,$uid]);
-        return(bool)$q->fetchColumn();
+        $groupSize = max(2, min(8, $groupSize));
+        $statement = $this->db->prepare("SELECT s.id, u.id AS student_id,
+                COALESCE(NULLIF(u.full_name, ''), u.username) AS name, u.username,
+                COALESCE(us.ai_matching, 1) AS allow_matching
+            FROM servers s
+            JOIN users owner ON owner.id = s.owner_id AND owner.role = 'facilitator'
+                AND owner.deleted_at IS NULL AND owner.status NOT IN ('banned', 'suspended', 'deactivated')
+            LEFT JOIN server_members sm ON sm.server_id = s.id AND sm.user_id <> s.owner_id
+            LEFT JOIN users u ON u.id = sm.user_id AND u.role = 'student' AND u.deleted_at IS NULL
+                AND COALESCE(u.is_system, 0) = 0 AND u.status NOT IN ('banned', 'suspended', 'deactivated')
+                AND NOT EXISTS (SELECT 1 FROM moderation_actions ma WHERE ma.server_id = s.id
+                    AND ma.target_user_id = u.id AND ma.action_type IN ('ban', 'suspend') AND ma.is_active = 1
+                    AND (ma.expires_at IS NULL OR ma.expires_at > CURRENT_TIMESTAMP))
+            LEFT JOIN user_settings us ON us.user_id = u.id
+            WHERE s.id = ? AND s.owner_id = ? AND s.status <> 'archived'
+            ORDER BY u.id");
+        $statement->execute([$serverId, $facilitatorId]);
+        $roster = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if (!$roster) {
+            throw new RuntimeException('Choose a space you own.', 403);
+        }
+
+        $students = [];
+        $profileIds = [];
+        foreach ($roster as $row) {
+            if ($row['student_id'] === null) continue;
+            $id = (int)$row['student_id'];
+            $students[] = ['id' => $id, 'name' => $row['name'], 'username' => $row['username']];
+            if ((int)$row['allow_matching'] === 1) $profileIds[] = $id;
+        }
+
+        $count = count($students);
+        $engine = new PeerMatchingService();
+        $profiles = [];
+        if ($count >= 2 && $count <= self::PROFILE_SCORING_LIMIT && count($profileIds) >= 2) {
+            $profiles = array_filter($engine->loadProfiles($this->db, $profileIds, false),
+                static fn(array $profile): bool => $profile['subjects'] || $profile['interests'] || $profile['hobbies'] || $profile['prefs']);
+        }
+
+        $groups = [];
+        $unassigned = [];
+        if ($count > 0) {
+            $groupCount = (int)ceil($count / $groupSize);
+            $base = intdiv($count, $groupCount);
+            $sizes = array_fill(0, $groupCount, $base);
+            for ($i = 0; $i < $count % $groupCount; $i++) $sizes[$i]++;
+
+            $buckets = array_fill(0, $groupCount, []);
+            foreach ($students as $position => $student) {
+                if (count($profiles) < 2) {
+                    $buckets[$position % $groupCount][] = $student;
+                    continue;
+                }
+                $bestIndex = null;
+                $bestScore = -1.0;
+                foreach ($buckets as $index => $members) {
+                    if (count($members) >= $sizes[$index]) continue;
+                    $scores = [];
+                    if (isset($profiles[$student['id']])) {
+                        foreach ($members as $member) {
+                            if (!isset($profiles[$member['id']])) continue;
+                            $scores[] = $engine->scoreProfiles($profiles[$student['id']], $profiles[$member['id']])['total'];
+                        }
+                    }
+                    $score = $scores ? array_sum($scores) / count($scores) : 0.0;
+                    if ($bestIndex === null || $score > $bestScore
+                        || ($score === $bestScore && count($members) < count($buckets[$bestIndex]))) {
+                        $bestIndex = $index;
+                        $bestScore = $score;
+                    }
+                }
+                $buckets[$bestIndex][] = $student;
+            }
+
+            foreach ($buckets as $members) {
+                if (count($members) === 1) {
+                    $unassigned[] = $members[0];
+                } else {
+                    $groups[] = ['group' => count($groups) + 1, 'members' => $members];
+                }
+            }
+        }
+
+        return [
+            'space_id' => $serverId,
+            'student_count' => $count,
+            'basis' => count($profiles) >= 2 ? 'profile_compatibility' : 'balanced_roster',
+            'groups' => $groups,
+            'unassigned' => $unassigned,
+        ];
     }
 }
