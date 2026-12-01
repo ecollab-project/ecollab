@@ -1,15 +1,21 @@
 <?php
 declare(strict_types=1);
 
-/** Persistent recipient-scoped events; delivery errors never undo the action. */
+/** Persistent recipient-scoped notifications. */
 final class NotificationService {
     public static function create(PDO $db, int $recipient, int $actor, string $type, string $title, string $body, string $link, string $icon): void {
         if ($recipient <= 0 || $recipient === $actor) return;
         try {
-            $db->prepare('INSERT INTO notifications (recipient_id,actor_id,type,title,body,link_url,icon,is_read) VALUES (?,?,?,?,?,?,?,0)')
-                ->execute([$recipient,$actor,$type,mb_substr($title,0,120),mb_substr($body,0,500),$link,$icon]);
+            self::persist($db, $recipient, $actor, $type, $title, $body, $link, $icon);
         } catch (Throwable $e) { error_log('[notifications/create] '.$e->getMessage()); }
     }
+    /** Use within a transaction when notification delivery is part of the action. */
+    public static function persist(PDO $db, int $recipient, int $actor, string $type, string $title, string $body, string $link, string $icon): void
+    {
+        $db->prepare('INSERT INTO notifications (recipient_id,actor_id,type,title,body,link_url,icon,is_read) VALUES (?,?,?,?,?,?,?,0)')
+            ->execute([$recipient,$actor,$type,mb_substr($title,0,120),mb_substr($body,0,500),$link,$icon]);
+    }
+
     public static function invitationsFromMessage(PDO $db, int $recipient, int $actor, string $text): void {
         preg_match_all('~https?://[^\s<>"\x27]+~u', $text, $matches);
         $seen = [];

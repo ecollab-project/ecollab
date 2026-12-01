@@ -1,6 +1,8 @@
 <?php
 declare(strict_types=1);
 require_once dirname(__DIR__).'/database/config/db.php';
+require_once __DIR__ . '/AccountType.php';
+require_once __DIR__ . '/AdminOperationsSettings.php';
 require_once dirname(__DIR__).'/services/RealtimeOutbox.php';
 
 /** Admin workspace data. Optional sources remain unavailable rather than becoming fabricated zeros. */
@@ -67,8 +69,15 @@ final class AdminWorkspaceService
         foreach (['role'=>['student','facilitator','moderator','admin','super_admin'],'status'=>['active','offline','idle','banned','suspended','deactivated']] as $field=>$allowed) {
             if (!empty($query[$field])) {if (!in_array($query[$field],$allowed,true))throw new InvalidArgumentException('Invalid filter.');$where.=" AND u.$field=?";$params[]=$query[$field];}
         }
+        $accountType = AccountType::sql();
+        $type = $query['account_type'] ?? '';
+        if ($type !== '') {
+            if (!is_string($type) || !isset(AccountType::LABELS[$type])) throw new InvalidArgumentException('Invalid account type.');
+            $where .= " AND ($accountType)=?";
+            $params[] = $type;
+        }
         $total=$this->count("SELECT COUNT(*) FROM users u WHERE $where",$params);
-        $items=$this->rows("SELECT u.id,u.username,u.full_name,u.email,u.role,u.status,u.created_at,u.is_online,u.last_active_at,u.last_seen_at,ap.name AS course_name FROM users u LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN academic_programs ap ON ap.id=up.academic_program_id WHERE $where ORDER BY u.id DESC LIMIT ? OFFSET ?",[...$params,$limit,$offset]);
+        $items=$this->rows("SELECT u.id,u.username,u.full_name,u.email,$accountType AS account_type,u.role,u.status,u.created_at,u.is_online,u.last_active_at,u.last_seen_at,ap.name AS course_name FROM users u LEFT JOIN user_profiles up ON up.user_id=u.id LEFT JOIN academic_programs ap ON ap.id=up.academic_program_id WHERE $where ORDER BY u.id DESC LIMIT ? OFFSET ?",[...$params,$limit,$offset]);
         return ['items'=>$items,'total'=>$total,'page'=>$page,'limit'=>$limit];
     }
     public function spaces(array $query): array {
@@ -109,8 +118,34 @@ final class AdminWorkspaceService
     public function ai(): array {
         return ['matches'=>$this->optional('peer_matches',fn()=>$this->rows('SELECT status,COUNT(*) AS count,AVG(match_score) AS mean_score FROM peer_matches GROUP BY status')),
             'sessions'=>$this->optional('ai_sessions',fn()=>$this->count('SELECT COUNT(*) FROM ai_sessions')),
+            'queue' => $this->optional('jarred_reply_jobs', fn() => $this->jarredQueue()),
             'unavailable'=>$this->unavailable,'accuracy'=>null,'training'=>null];
     }
+    public function operations(): array
+    {
+        return (new AdminOperationsSettings($this->db))->read();
+    }
+
+    private function jarredQueue(): array
+    {
+        $row = $this->rows("SELECT COUNT(*) AS active,
+            COUNT(CASE WHEN state = 'preparing' THEN 1 END) AS preparing,
+            COUNT(CASE WHEN state = 'queued' THEN 1 END) AS queued,
+            COUNT(CASE WHEN state = 'running' THEN 1 END) AS running,
+            COUNT(CASE WHEN state = 'running' AND lease_until < ? THEN 1 END) AS expired,
+            MIN(CASE WHEN state = 'queued' THEN updated_at END) AS oldest_waiting
+            FROM jarred_reply_jobs WHERE active_conversation_id IS NOT NULL", [gmdate('Y-m-d H:i:s')])[0];
+
+        return [
+            'active' => (int)$row['active'],
+            'preparing' => (int)$row['preparing'],
+            'queued' => (int)$row['queued'],
+            'running' => (int)$row['running'],
+            'expired' => (int)$row['expired'],
+            'oldest_waiting_at' => $row['oldest_waiting'] === null ? null : str_replace(' ', 'T', $row['oldest_waiting']) . 'Z',
+        ];
+    }
+
     private function log(int $actor,string $action,int $target,string $description,string $entity='user'): void {
         $fields=['user_id','action','level'];$values=[$actor,$action,'info'];$cols=$this->cols('activity_logs');
         foreach (['entity_type'=>$entity,'entity_id'=>$target,'description'=>$description] as $key=>$value) if (isset($cols[$key])) {$fields[]=$key;$values[]=$value;}
@@ -120,11 +155,22 @@ final class AdminWorkspaceService
         if((int)$target['id']===$actor || $target['role']==='super_admin' || ($operation==='ban' && $target['role']==='admin'))throw new RuntimeException('This account is protected from that action.',403);
     }
     public function mutate(string $action,array $body,array $actor): array {
-        if (!in_array($action,['create_user','role','ban','unban','feedback_status','create_tag','announcement'],true))throw new InvalidArgumentException('Unsupported action.');
+        if (!in_array($action,['create_user','role','ban','unban','feedback_status','create_tag','announcement','operations_settings'],true))throw new InvalidArgumentException('Unsupported action.');
         $this->db->beginTransaction();
         try {
             $id=0;
-            if($action==='create_user') {
+            if ($action === 'operations_settings') {
+                $changes = $body['changes'] ?? null;
+                $role = $actor['role'];
+                $canEdit = $role === 'super_admin' || ($role === 'admin' && is_array($changes)
+                    && !array_diff(array_keys($changes), ['memory_warning', 'disk_warning']));
+                if (!$canEdit) {
+                    throw new RuntimeException('Only super admins can change AI and ML settings.', 403);
+                }
+                $id = 1;
+                $change = (new AdminOperationsSettings($this->db))->update($body['revision'] ?? null, $changes);
+                $this->log((int)$actor['id'], 'admin.operations.settings_updated', $id, json_encode($change, JSON_THROW_ON_ERROR), 'operations');
+            } elseif($action==='create_user') {
                 $username=trim((string)($body['username']??''));$email=strtolower(trim((string)($body['email']??'')));$name=trim((string)($body['full_name']??''));$password=(string)($body['password']??'');$role=$body['role']??'student';
                 if(!preg_match('/^[a-zA-Z0-9_.-]{3,50}$/D',$username)||!filter_var($email,FILTER_VALIDATE_EMAIL)||strlen($email)>120||$name===''||strlen($name)>120||strlen($password)<12||strlen($password)>72||!in_array($role,['student','facilitator','admin'],true))throw new InvalidArgumentException('Provide a valid username, email, full name, role and password of 12–72 characters.');
                 $this->rows("INSERT INTO users(username,email,full_name,password_hash,role,status) VALUES(?,?,?,?,?,'offline')",[$username,$email,$name,password_hash($password,PASSWORD_BCRYPT,['cost'=>defined('BCRYPT_COST')?BCRYPT_COST:12]),$role]);
