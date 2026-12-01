@@ -247,7 +247,7 @@ try {
                     && ($role === '' || (string)$candidate['role'] === $role);
             }));
             $profiles = array_map(static fn($candidate) => $profilesById[(int)$candidate['id']], $candidates);
-            $semantic = (new PeerSemanticClient())->scores($profile, $profiles);
+            $semantic = (new PeerSemanticClient($db))->scores($profile, $profiles);
             $mySubjectIds = array_map(static fn($x) => (int)$x['subject_id'], $profile['subjects']);
             $myInterestIds = array_map(static fn($x) => (int)$x['interest_id'], $profile['interests']);
             $myHobbyIds = array_map(static fn($x) => (int)$x['hobby_id'], $profile['hobbies']);
@@ -350,7 +350,7 @@ try {
             $candidates = $stmt->fetchAll(PDO::FETCH_ASSOC);
             $profilesById = $service->loadProfiles($db, array_column($candidates, 'id'));
             $profiles = array_map(static fn($candidate) => $profilesById[(int)$candidate['id']], $candidates);
-            $semantic = (new PeerSemanticClient())->scores($mine, $profiles);
+            $semantic = (new PeerSemanticClient($db))->scores($mine, $profiles);
             foreach ($candidates as $index => $candidate) {
                 $cp = $profiles[$index];
                 $score = $service->scoreProfiles($mine,$cp,$semantic[$index]);
@@ -470,7 +470,7 @@ try {
             $profiles = $service->loadProfiles($db, [$uid, $peerId]);
             $mine = $hydrateTags($profiles[$uid], $db);
             $their = $hydrateTags($profiles[$peerId], $db);
-            $semantic=(new PeerSemanticClient())->scores($mine,[$their]);
+            $semantic=(new PeerSemanticClient($db))->scores($mine,[$their]);
             $score=(new PeerMatchingService())->scoreProfiles($mine,$their,$semantic[0]);
             $json([
                 ...$loadRelationship($uid, $peerId),

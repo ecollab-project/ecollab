@@ -24,6 +24,25 @@ $save=function(int $uid,string $text)use($db){$db->prepare('INSERT INTO dm_messa
 $requests=[];for($i=1;$i<=5;$i++){$requests[$i]=$queue->reserve($i,$i,99,'Question '.$i,null,[],fn()=>$save($i,'Question '.$i));$queue->activate($i,$requests[$i]);}
 jq((int)$db->query("SELECT COUNT(*) FROM jarred_reply_jobs WHERE state='queued'")->fetchColumn()===5,'five questions persist without inference');
 $called=0;try{$queue->reserve(1,1,99,'duplicate turn',null,[],function()use(&$called){$called++;return 100;});throw new RuntimeException('duplicate accepted');}catch(RuntimeException $e){jq($e->getCode()===409&&$called===0,'pending turn rejected before saving another message');}
+$db->exec('CREATE TABLE admin_operations_settings (id INTEGER PRIMARY KEY, revision INTEGER, jarred_queue_limit INTEGER);
+    INSERT INTO admin_operations_settings VALUES (1, 1, 5)');
+try {
+    $queue->reserve(6, 6, 99, 'Queue is full', null, [], fn() => $save(6, 'Queue is full'));
+    throw new RuntimeException('Configured queue limit was ignored');
+} catch (RuntimeException $error) {
+    jq($error->getCode() === 503, 'Admission honors the configured limit');
+}
+$db->exec('UPDATE admin_operations_settings SET jarred_queue_limit = 6 WHERE id = 1');
+$extra = $queue->reserve(6, 6, 99, 'New capacity', null, [], fn() => $save(6, 'New capacity'));
+$queue->failPreparing(6, $extra, 503);
+$db->exec('UPDATE admin_operations_settings SET jarred_queue_limit = 5 WHERE id = 1');
+try {
+    $queue->retry(6, 6, $extra);
+    throw new RuntimeException('Configured retry limit was ignored');
+} catch (RuntimeException $error) {
+    jq($error->getCode() === 503, 'Retry honors the configured limit');
+}
+$db->exec('DELETE FROM jarred_reply_jobs WHERE user_id = 6; DROP TABLE admin_operations_settings');
 $a=$queue->claim();$b=$queue->claim();jq($a&&$b&&$queue->claim()===null,'at most two leased generation jobs');
 $worker=new JarredDmReplyWorker($db,function($messages)use($db){jq(!$db->inTransaction(),'inference never holds a database transaction');return ['text'=>'Answer to '.$messages[array_key_last($messages)]['content']];},fn()=>'');
 $answer=$worker->generate($a);$id=$queue->finish($a,fn()=>$worker->persist($a,$answer));jq($id!==null,'first reply persisted');

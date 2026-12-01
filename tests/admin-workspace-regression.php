@@ -69,4 +69,39 @@ verify((int)$db->query("SELECT COUNT(*) FROM messages WHERE content='[**Notice**
 $db->exec('DROP TABLE realtime_outbox');$before=(int)$db->query('SELECT COUNT(*) FROM messages')->fetchColumn();denied(fn()=>$svc->mutate('announcement',['server_id'=>10,'title'=>'Rollback','message'=>'Must not persist'],$actor));verify((int)$db->query('SELECT COUNT(*) FROM messages')->fetchColumn()===$before,'Outbox failure rolls back announcement');
 verify($svc->audit(['q'=>'admin.user'])['total']>=4,'Audited mutations');verify($svc->ai()['accuracy']===null,'Do not invent accuracy');
 $db->exec('DROP TABLE study_sessions');$overview=$svc->overview();verify($overview['stats']['study_sessions_today']===null&&in_array('study_sessions',$overview['unavailable'],true),'Missing sources are unavailable');
+$rootActor = ['id' => 4, 'role' => 'super_admin'];
+$edit = ['revision' => 0, 'changes' => ['disk_warning' => 82, 'jarred_queue_limit' => 7]];
+verify($svc->operations()['revision'] === null, 'Pre-migration reads show defaults');
+denied(fn() => $svc->mutate('operations_settings', $edit, $rootActor), 503);
+verify($svc->ai()['queue'] === null, 'An absent queue is not zero');
+
+$db->exec("CREATE TABLE admin_operations_settings (id INTEGER PRIMARY KEY, revision INTEGER DEFAULT 0,
+    memory_warning INTEGER, disk_warning INTEGER, jarred_queue_limit INTEGER, peer_rules_only INTEGER, peer_timeout_ms INTEGER);
+    INSERT INTO admin_operations_settings (id) VALUES (1)");
+denied(fn() => $svc->mutate('operations_settings', $edit, $actor), 403);
+denied(fn() => $svc->mutate('operations_settings', ['revision' => 0, 'changes' => ['disk_warning' => 100]], $rootActor));
+denied(fn() => $svc->mutate('operations_settings', ['revision' => 0, 'changes' => ['OLLAMA_URL' => 123]], $rootActor));
+$svc->mutate('operations_settings', ['revision' => 0, 'changes' => ['disk_warning' => 83]], $actor);
+$edit['revision'] = 1;
+$svc->mutate('operations_settings', $edit, $rootActor);
+$settings = $svc->operations();
+verify($settings['revision'] === 2 && $settings['values']['disk_warning'] === 82, 'Settings and revision persisted');
+verify($settings['values']['memory_warning'] === 85 && $settings['values']['jarred_queue_limit'] === 7, 'Partial update preserves other values');
+denied(fn() => $svc->mutate('operations_settings', $edit, $rootActor), 409);
+$audit = $svc->audit(['q' => 'admin.operations.settings_updated']);
+verify($audit['total'] === 2 && str_contains($audit['items'][0]['description'], '"disk_warning":82'), 'Change and audit recorded together');
+
+$db->exec("CREATE TRIGGER reject_operations_audit BEFORE INSERT ON activity_logs BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;");
+denied(fn() => $svc->mutate('operations_settings', ['revision' => 2, 'changes' => ['disk_warning' => 80]], $rootActor));
+verify($svc->operations() === $settings, 'Audit failure rolls back the settings update');
+
+$db->exec("CREATE TABLE jarred_reply_jobs (active_conversation_id INTEGER, state TEXT, lease_until TEXT, updated_at TEXT);
+    INSERT INTO jarred_reply_jobs VALUES
+    (1,'queued',NULL,'2026-10-13 12:00:00'),(2,'running','2000-01-01 00:00:00','2026-10-13 12:00:00'),
+    (3,'preparing',NULL,'2026-10-13 12:00:00'),(NULL,'done',NULL,'2026-10-13 12:00:00')");
+$queue = $svc->ai()['queue'];
+verify($queue === [
+    'active' => 3, 'preparing' => 1, 'queued' => 1, 'running' => 1, 'expired' => 1,
+    'oldest_waiting_at' => '2026-10-13T12:00:00Z'
+], 'Queue shows active states, oldest waiting time and expired leases');
 echo "Admin workspace query, pagination, role protection, conflicts, audit, atomic announcements and availability checks passed\n";

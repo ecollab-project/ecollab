@@ -204,7 +204,7 @@ final class JarredTools
         $candidates = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $profiles = $engine->loadProfiles($this->db, array_column($candidates, 'id'));
         $profiles = array_map(static fn($candidate) => $profiles[(int)$candidate['id']], $candidates);
-        $semantic = (new PeerSemanticClient())->scores($mine, $profiles);
+        $semantic = (new PeerSemanticClient($this->db))->scores($mine, $profiles);
         $matches = [];
         foreach ($candidates as $index => $candidate) {
             $profile = $profiles[$index];

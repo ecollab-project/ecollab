@@ -1,9 +1,32 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__ . '/AdminOperationsSettings.php';
+
 /** Local-only, best-effort semantic scoring. No identities or messages leave PHP. */
 class PeerSemanticClient
 {
+    public function __construct(private ?PDO $peerDb = null) {}
+
+    public static function deploymentEnabled(): bool
+    {
+        return filter_var($_ENV['PEER_ML_ENABLED'] ?? getenv('PEER_ML_ENABLED') ?: false, FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public static function configuredUrl(): ?string
+    {
+        $url = (string)($_ENV['PEER_ML_URL'] ?? getenv('PEER_ML_URL') ?: 'http://127.0.0.1:8091');
+        $token = self::token();
+        // Fixed numeric loopback keeps profile scoring on the host.
+        return preg_match('~^http://127\.0\.0\.1:[0-9]{1,5}/?$~D', $url)
+            && $token !== '' && !preg_match('/[\r\n]/', $token) ? $url : null;
+    }
+
+    private static function token(): string
+    {
+        return (string)($_ENV['PEER_ML_TOKEN'] ?? getenv('PEER_ML_TOKEN') ?: '');
+    }
+
     public static function profileText(array $profile): string
     {
         $labels = [];
@@ -23,12 +46,12 @@ class PeerSemanticClient
     public function scores(array $profile, array $candidates): array
     {
         $fallback = array_fill(0, count($candidates), null);
-        if (!filter_var($_ENV['PEER_ML_ENABLED'] ?? getenv('PEER_ML_ENABLED') ?: false, FILTER_VALIDATE_BOOLEAN)
-            || !$candidates || count($candidates) > 100) return $fallback;
+        if (!self::deploymentEnabled() || !$candidates || count($candidates) > 100) return $fallback;
         $query = self::profileText($profile);
         if ($query === '') return $fallback;
         $texts = array_map([self::class, 'profileText'], array_values($candidates));
         try {
+            if ($this->peerDb && $this->settings()['peer_rules_only']) return $fallback;
             $data = $this->request(['query'=>$query, 'candidates'=>$texts]);
             if (($data['version'] ?? null) !== 'semantic-v1' || !is_array($data['scores'] ?? null)
                 || count($data['scores']) !== count($texts) || !array_is_list($data['scores'])) return $fallback;
@@ -43,15 +66,22 @@ class PeerSemanticClient
         }
     }
 
+    private ?array $settings = null;
+
+    private function settings(): array
+    {
+        return $this->settings ??= $this->peerDb
+            ? (new AdminOperationsSettings($this->peerDb))->read()['values']
+            : AdminOperationsSettings::defaults();
+    }
+
     protected function request(array $payload): array
     {
         if (!function_exists('curl_init')) return [];
-        $url = (string)($_ENV['PEER_ML_URL'] ?? getenv('PEER_ML_URL') ?: 'http://127.0.0.1:8091');
-        // Fixed numeric loopback prevents accidental external profile disclosure/SSRF.
-        if (!preg_match('~^http://127\.0\.0\.1:[0-9]{1,5}/?$~D', $url)) return [];
-        $token = (string)($_ENV['PEER_ML_TOKEN'] ?? getenv('PEER_ML_TOKEN') ?: '');
-        if ($token === '' || preg_match('/[\r\n]/', $token)) return [];
-        $timeout = max(100, min(3000, (int)($_ENV['PEER_ML_TIMEOUT_MS'] ?? getenv('PEER_ML_TIMEOUT_MS') ?: 1500)));
+        $url = self::configuredUrl();
+        if ($url === null) return [];
+        $token = self::token();
+        $timeout = $this->settings()['peer_timeout_ms'];
         $ch = curl_init(rtrim($url, '/') . '/v1/similarity');
         $response = '';
         curl_setopt_array($ch, [
