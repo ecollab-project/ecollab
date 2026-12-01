@@ -102,18 +102,25 @@ class PeerMatchingService
             if ($semantic >= 60) $tags[] = 'Related study topics';
         }
 
-        $behavior = PeerBehaviorService::similarity($profileA['behavior'] ?? null, $profileB['behavior'] ?? null);
-        if ($behavior !== null) {
-            $total = $total * 0.8 + $behavior * 0.2;
-            if ($behavior >= 60) $tags[] = 'Similar learning activity';
+        $alignment = PeerBehaviorService::alignment($profileA['behavior'] ?? null, $profileB['behavior'] ?? null);
+        $behavior = $alignment['score'] ?? null;
+        $behaviorWeight = $alignment['weight'] ?? 0;
+        $baseWeight = 1 - $behaviorWeight / 100;
+        if ($alignment !== null) {
+            $total = $total * $baseWeight + $behavior * (1 - $baseWeight);
+            if ($alignment['learning'] >= 60) $tags[] = 'Similar learning activity';
+            if (($alignment['schedule'] ?? 0) >= 60) $tags[] = 'Overlapping active hours';
         }
-        $weights=$usesML
+        $weights = $usesML
             ? ['subjects'=>26.25,'style'=>18.75,'interests'=>18.75,'hobbies'=>11.25,'semantic'=>25]
             : ['subjects'=>35,'style'=>25,'interests'=>25,'hobbies'=>15,'semantic'=>0];
-        if($behavior!==null){$weights=array_map(fn($w)=>$w*.8,$weights);$weights['behavior']=20;}
+        if ($alignment !== null) {
+            $weights = array_map(static fn($weight) => $weight * $baseWeight, $weights);
+            $weights['behavior'] = $behaviorWeight;
+        }
         return [
             'behavior' => $behavior === null ? null : round($behavior, 2),
-            'behavior_weight' => $behavior === null ? 0 : 20,
+            'behavior_weight' => $behaviorWeight,
             'total' => round($total, 2),
             'rule_total' => $ruleTotal,
             'rule_tags' => $ruleTags,
