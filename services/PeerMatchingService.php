@@ -573,7 +573,7 @@ class PeerMatchingService
     }
 
     /** Load bounded groups of profiles, indexed by user ID. */
-    public function loadProfiles(PDO $db, array $userIds): array
+    public function loadProfiles(PDO $db, array $userIds, bool $includeBehavior = true): array
     {
         $ids = array_values(array_unique(array_map('intval', $userIds)));
         $profiles = array_fill_keys($ids, [
@@ -606,8 +606,10 @@ class PeerMatchingService
                     }
                 }
             }
-            foreach ((new PeerBehaviorService($db))->profiles($chunk) as $id => $behavior) {
-                $profiles[$id]['behavior'] = $behavior;
+            if ($includeBehavior) {
+                foreach ((new PeerBehaviorService($db))->profiles($chunk) as $id => $behavior) {
+                    $profiles[$id]['behavior'] = $behavior;
+                }
             }
         }
         return $profiles;
