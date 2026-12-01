@@ -437,6 +437,7 @@ window._handleNotifClick = async function(notifId, type, refId, destination = nu
   const groupId = Number(params.get('group_id') || params.get('group') || (t === 'group_message' ? refId : 0));
   const threadId = Number(params.get('thread_id') || params.get('thread') || (['thread','thread_reply','thread_mention'].includes(t) ? refId : 0));
   if (groupId > 0) {
+    if (!DM.groups.some(group => Number(group.id) === groupId)) await loadDmList();
     await window.openGroupConversation?.(groupId);
     _focusNotificationMessage(params.get('message_id'));
     return;
