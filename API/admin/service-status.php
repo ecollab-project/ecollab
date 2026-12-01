@@ -6,6 +6,7 @@ require_once ROOT_PATH.'/security/middleware/RoleMiddleware.php';
 require_once ROOT_PATH.'/database/config/db.php';
 require_once ROOT_PATH.'/services/CentrifugoService.php';
 require_once ROOT_PATH.'/services/RealtimeOutbox.php';
+require_once ROOT_PATH.'/services/PeerSemanticClient.php';
 header('Content-Type: application/json');header('Cache-Control: no-store');
 AuthMiddleware::requireAuth(true);RoleMiddleware::requireRole(['admin','super_admin'],true);
 if($_SERVER['REQUEST_METHOD']!=='GET'){http_response_code(405);header('Allow: GET');exit;}
@@ -20,12 +21,26 @@ $services=[];
 try{Database::getInstance()->query('SELECT 1');$services['database']=['state'=>'ready','detail'=>'Database query succeeded'];}catch(Throwable){$services['database']=['state'=>'unavailable','detail'=>'Database check failed'];}
 if(!RealtimeOutbox::enabled())$services['realtime']=['state'=>'disabled','detail'=>'Delivery transport disabled'];
 else{try{(new CentrifugoService())->command('info',[]);$services['realtime']=['state'=>'ready','detail'=>'Centrifugo broker API responded'];}catch(Throwable){$services['realtime']=['state'=>'unavailable','detail'=>'Centrifugo broker check failed'];}}
-$enabled=filter_var(env('PEER_ML_ENABLED',false),FILTER_VALIDATE_BOOLEAN);
-$ml=$enabled?localProbe((string)env('PEER_ML_URL','http://127.0.0.1:8091'),'/health'):null;
-$services['matching']=['state'=>!$enabled?'disabled':(!empty($ml['ready'])?'ready':'unavailable'),'detail'=>!$enabled?'Semantic scoring disabled; rules can still run':(!empty($ml['ready'])?'Semantic service ready · '.($ml['version']??'unknown version'):'Semantic health check failed; scoring may fall back to rules')];
+$enabled = PeerSemanticClient::deploymentEnabled();
+$rulesOnly = null;
+try {
+    $rulesOnly = (bool)(new AdminOperationsSettings(Database::getInstance()))->read()['values']['peer_rules_only'];
+} catch (Throwable) {
+    // Other service probes can still report their independent results.
+}
+$ml = $enabled && $rulesOnly === false ? localProbe((string)env('PEER_ML_URL', 'http://127.0.0.1:8091'), '/health') : null;
+$services['matching'] = match (true) {
+    !$enabled => ['state' => 'disabled', 'detail' => 'Semantic scoring is disabled by the VPS configuration'],
+    $rulesOnly === true => ['state' => 'disabled', 'detail' => 'Rule-based matching selected in operations settings'],
+    $rulesOnly === null => ['state' => 'unavailable', 'detail' => 'Matching settings could not be read'],
+    ($ml['ready'] ?? null) === true && ($ml['version'] ?? null) === 'semantic-v1'
+        => ['state' => 'ready', 'detail' => 'Semantic service reports ready · semantic-v1'],
+    default => ['state' => 'unavailable', 'detail' => 'Semantic scoring check failed · rule-based matching is available'],
+};
 $ollama=localProbe((string)env('OLLAMA_URL','http://127.0.0.1:11434'),'/api/tags');$model=(string)env('OLLAMA_MODEL','qwen3:1.7b');$available=false;
 foreach($ollama['models']??[] as $entry){$name=(string)($entry['name']??'');if($name===$model||$name===$model.':latest')$available=true;}
 $services['local_ai']=['state'=>$ollama===null?'unavailable':($available?'ready':'degraded'),'detail'=>$ollama===null?'Local model service did not respond':($available?'Configured local model is installed':'Configured local model was not listed'),'model'=>$model];
-$services['cloud_ai']=['state'=>env('GEMINI_API_KEY','')?'configured':'not_configured','detail'=>'Configuration only; no cloud request was sent'];
+$cloudKey = trim((string)env('GEMINI_API_KEY', ''));
+$services['cloud_ai']=['state'=>$cloudKey !== '' && $cloudKey !== 'your_gemini_api_key_here'?'configured':'not_configured','detail'=>'Configuration only; no cloud request was sent'];
 try{$db=Database::getInstance();$pending=(int)$db->query('SELECT COUNT(*) FROM realtime_outbox WHERE published_at IS NULL')->fetchColumn();$oldest=$db->query('SELECT MIN(created_at) FROM realtime_outbox WHERE published_at IS NULL')->fetchColumn();$outbox=['pending'=>$pending,'oldest_created_at'=>$oldest?:null];}catch(Throwable){$outbox=null;}
 echo json_encode(['success'=>true,'services'=>$services,'outbox'=>$outbox,'checked_at'=>gmdate(DATE_ATOM),'limits'=>'Availability checks do not measure model accuracy, training progress or end-to-end delivery.'],JSON_INVALID_UTF8_SUBSTITUTE);

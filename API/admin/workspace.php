@@ -20,7 +20,7 @@ try {
         $data=match($_GET['action']??'overview') {
             'overview'=>$service->overview((int)($_GET['days']??7)),
             'users'=>$service->users($_GET),'spaces'=>$service->spaces($_GET),'audit'=>$service->audit($_GET),
-            'catalog'=>$service->catalog(),'feedback'=>$service->feedback($_GET),'ai'=>$service->ai(),
+            'catalog'=>$service->catalog(),'feedback'=>$service->feedback($_GET),'ai'=>$service->ai(), 'operations'=>$service->operations(),
             default=>throw new InvalidArgumentException('Unsupported view.')
         };
     }

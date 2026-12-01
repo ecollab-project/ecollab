@@ -2,7 +2,7 @@
 (() => {
   const base=window.ECOLLAB_BASE||'', me=window.ADMIN_WORKSPACE||{}, doc=document;
   const $=id=>doc.getElementById(id);
-  const titles={overview:'Overview',users:'People',servers:'Spaces',courses:'Courses & interests',reports:'Reports',facilitatorrequests:'Facilitator requests',feedback:'Feedback',analytics:'Activity insights',aimatching:'AI & peer matching',capacity:'System capacity',syshealth:'System status',activitylogs:'Audit trail',announcements:'Announcements',settings:'Preferences',tools:'Tools & workflows',monitor:'Space monitor'};
+  const titles={overview:'Overview',users:'People',servers:'Spaces',courses:'Courses & interests',reports:'Reports',facilitatorrequests:'Facilitator requests',feedback:'Feedback',analytics:'Activity insights',aimatching:'AI & ML',capacity:'System capacity',syshealth:'VPS monitoring',activitylogs:'Audit trail',announcements:'Announcements',settings:'Preferences',tools:'Tools & workflows',monitor:'Space monitor'};
   const aliases={channels:'servers',moderation:'reports',roles:'users',servermonitoring:'monitor',servermonitor:'monitor'};
   const paths={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',users:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M16 3a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-3.87 M13 7a4 4 0 1 0-8 0 4 4 0 0 0 8 0',layers:'m12 3 10 5-10 5L2 8z M2 12l10 5 10-5 M2 16l10 5 10-5',book:'M4 3h14v18H4a2 2 0 0 1 0-4h14 M4 3v14 M8 7h6',flag:'M4 22V3 M4 4c5-4 10 4 16 0v10c-6 4-11-4-16 0',check:'m9 12 2 2 4-4 M12 3l8 3v6c0 5-8 9-8 9s-8-4-8-9V6z',message:'M21 15a3 3 0 0 1-3 3H7l-4 4V5a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3z M7 7h10 M7 11h6',chart:'M3 3v18h18 M7 15v-4 M12 15V7 M17 15V4',spark:'m12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8z',gauge:'M3 18a10 10 0 1 1 18 0 M12 13l5-5 M11 13a1 1 0 1 0 2 0 1 1 0 0 0-2 0',pulse:'M2 12h5l3-8 4 16 3-8h5',clock:'M12 8v4l3 2 M22 12a10 10 0 1 0-20 0 10 10 0 0 0 20 0',megaphone:'M3 8v8h5l10 4V4L8 8z M8 16l2 6 M22 9v6',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2',logout:'M9 3H3v18h6 M9 12h12 M17 8l4 4-4 4',menu:'M3 6h18 M3 12h18 M3 18h18',search:'M21 21l-5-5 M18 10a8 8 0 1 0-16 0 8 8 0 0 0 16 0',refresh:'M20 7v5h-5 M4 17v-5h5 M6 6a8 8 0 0 1 14 6 M18 18a8 8 0 0 1-14-6',plus:'M12 4v16 M4 12h16'};
   function icon(name){const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');const path=doc.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',paths[name]||paths.grid);svg.append(path);return svg;}
@@ -49,9 +49,11 @@
   doc.querySelectorAll('[data-pager]').forEach(el=>{for(const [selector,delta]of [['[data-prev]',-1],['[data-next]',1]])el.querySelector(selector).addEventListener('click',()=>{pages[el.dataset.pager]=Math.max(1,pages[el.dataset.pager]+delta);loadCurrent();});});
   function activityRows(data){if(data.activity===null)return[];const lookup=new Map(data.activity.map(r=>[r.day,r]));const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Manila',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());const origin=new Date(today+'T00:00:00Z');return Array.from({length:data.days},(_,i)=>{const d=new Date(origin);d.setUTCDate(d.getUTCDate()-data.days+1+i);const day=d.toISOString().slice(0,10);return lookup.get(day)||{day,messages:0,contributors:0};});}
   function plot(id,rows){if(!window.Chart){if(id==='overviewActivityChart')$('overviewChartFallback').hidden=false;return;}if(!charts.has(id)){charts.set(id,new Chart($(id),{type:'line',data:{labels:[],datasets:[{label:'Messages',data:[],borderColor:'#bba4ff',backgroundColor:'#bba4ff16',fill:true,tension:.35,pointRadius:2,yAxisID:'messages'},{label:'Contributors',data:[],borderColor:'#71d3bc',tension:.35,pointRadius:2,yAxisID:'contributors'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#8b9ab0',maxTicksLimit:7},grid:{display:false}},messages:{position:'left',beginAtZero:true,ticks:{color:'#8b9ab0',precision:0},grid:{color:'#8b9ab015'}},contributors:{position:'right',beginAtZero:true,ticks:{color:'#71d3bc',precision:0},grid:{drawOnChartArea:false}}}}}));}const chart=charts.get(id);chart.data.labels=rows.map(r=>r.day.slice(5));chart.data.datasets[0].data=rows.map(r=>Number(r.messages));chart.data.datasets[1].data=rows.map(r=>Number(r.contributors));chart.update('none');}
+  const percent=value=>value==null?'—':number(value)+'%';
+  const checkedAt=time=>'Checked '+new Date(time).toLocaleTimeString();
   const names={database:'Database',realtime:'Centrifugo delivery',matching:'Semantic peer matching',local_ai:'Local AI',cloud_ai:'Cloud AI'};
-  function renderServices(data){servicesData=data;const rows=Object.entries(data.services);$('serviceRows').replaceChildren(...rows.map(([key,value])=>listRow(names[key]||key,value.detail,pill(value.state))));$('aiServiceRows').replaceChildren(...rows.filter(([key])=>['matching','local_ai','cloud_ai'].includes(key)).map(([key,value])=>listRow(names[key],value.detail+(value.model?' · '+value.model:''),pill(value.state))));$('overviewServices').replaceChildren(...rows.filter(([key])=>['database','realtime','matching'].includes(key)).map(([key,value])=>pill(names[key]+': '+value.state,value.state)));$('serviceChecked').textContent='Checked '+new Date(data.checked_at).toLocaleTimeString();$('outboxSummary').textContent=data.outbox?`${number(data.outbox.pending)} pending saved-message notifications${data.outbox.oldest_created_at?' · oldest recorded '+data.outbox.oldest_created_at:''}. Availability checks do not confirm every delivery.`:'Delivery outbox metrics unavailable.';}
-  async function loadServices(force=false){if(!force&&servicesData&&Date.now()-(cache.serviceTime||0)<60000)return;try{const data=await request('/API/admin/service-status.php',{key:'services'});renderServices(data);cache.serviceTime=Date.now();}catch(error){if(error.name==='AbortError')return;$('overviewServices').replaceChildren(pill('Service check unavailable','unavailable'));$('serviceRows').replaceChildren(empty(error.message));$('aiServiceRows').replaceChildren(empty(error.message));}}
+  function renderServices(data){servicesData=data;const rows=Object.entries(data.services);$('serviceRows').replaceChildren(...rows.map(([key,value])=>listRow(names[key]||key,value.detail,pill(value.state))));$('aiServiceRows').replaceChildren(...rows.filter(([key])=>['matching','local_ai','cloud_ai'].includes(key)).map(([key,value])=>listRow(names[key],value.detail+(value.model?' · '+value.model:''),pill(value.state))));$('overviewServices').replaceChildren(...rows.filter(([key])=>['database','realtime','matching','local_ai'].includes(key)).map(([key,value])=>pill(names[key]+': '+value.state,value.state)));$('serviceChecked').textContent=checkedAt(data.checked_at);$('aiServiceChecked').textContent=checkedAt(data.checked_at);$('outboxSummary').textContent=data.outbox?`${number(data.outbox.pending)} pending saved-message notifications${data.outbox.oldest_created_at?' · oldest recorded '+data.outbox.oldest_created_at:''}. Availability checks do not confirm every delivery.`:'Delivery outbox metrics unavailable.';}
+  async function loadServices(force=false){if(!force&&servicesData&&Date.now()-(cache.serviceTime||0)<60000)return;try{const data=await request('/API/admin/service-status.php',{key:'services'});renderServices(data);cache.serviceTime=Date.now();}catch(error){if(error.name==='AbortError')return;servicesData=null;$('serviceChecked').textContent='Check unavailable';$('aiServiceChecked').textContent='Check unavailable';$('outboxSummary').textContent='Delivery outbox metrics unavailable.';$('overviewServices').replaceChildren(pill('Service check unavailable','unavailable'));$('serviceRows').replaceChildren(empty(error.message));$('aiServiceRows').replaceChildren(empty(error.message));}}
   async function loadCapacity(){try{const result=await request('/API/admin/system-capacity.php',{key:'capacity-summary'});capacityData=result.data;$('statActive').textContent=number(capacityData.current.active_users);$('overviewCapacity').textContent=number(capacityData.current.active_users)+' / '+number(capacityData.baseline?.tested_users);$('overviewCapacityPercent').textContent=capacityData.capacity_percent===null?'No tested reference':number(capacityData.capacity_percent)+'%';$('overviewCapacityProgress').value=Math.min(100,capacityData.capacity_percent||0);}catch(error){if(error.name==='AbortError')return;$('statActive').textContent='—';$('overviewCapacity').textContent='Capacity source unavailable';$('overviewCapacityPercent').textContent='Unavailable';$('overviewCapacityProgress').value=0;}}
   async function loadOverview(){const data=await workspace('overview',{days:7});overviewData=data;$('statUsers').textContent=number(data.stats.users);$('statNew').textContent=number(data.stats.new_today)+' joined today · excludes test accounts';$('statMessages').textContent=number(data.stats.messages_today);$('statSpaces').textContent=number(data.stats.servers);
     const queue=[['Reports to review',data.stats.reports_pending,'Student-owned spaces','reports','flag'],['Facilitator requests',data.stats.requests_pending,'Verify submitted proof','facilitatorrequests','check'],['Open feedback',data.stats.feedback_open,'Bugs and suggestions','feedback','message']];
@@ -79,9 +81,187 @@
   function reviewRequest(r,decision){openDialog(decision==='approve'?'Approve facilitator access':'Reject facilitator request',[node('p',{text:(r.full_name||r.username)+(decision==='approve'?' will receive the facilitator role. Verify their proof before proceeding.':' will keep their existing role.')}),field('Review note','note','textarea')],async values=>{await request('/API/admin/facilitator-requests.php',{body:{request_id:Number(r.id),decision,note:values.note}});await loadRequests();},decision==='approve'?'Approve access':'Reject request');}
   async function loadFeedback(){const data=await workspace('feedback',{page:pages.feedback,status:$('feedbackStatus').value});$('feedbackCards').replaceChildren(...(data.items.length?data.items.map(f=>reviewCard(f.title,f.status,label(f.type)+' · '+(f.author||'Unknown user')+' · '+f.created_at,node('p',{text:f.description}),[button('Update status',()=>openDialog('Update feedback #'+f.id,[statusField(f.status)],async values=>{await request('/API/admin/workspace.php',{body:{action:'feedback_status',feedback_id:Number(f.id),status:values.status,expected_status:f.status}});await loadFeedback();}))])):[empty('No feedback in this view.')]));pager('feedback',data);}
   async function loadAnalytics(){const data=await workspace('overview',{days:$('analyticsDays').value},'analytics');cache.activity=activityRows(data);plot('analyticsChart',cache.activity);tableRows('analyticsRows',cache.activity.map(r=>[r.day,number(r.messages),number(r.contributors)]),3);const total=data.roles.reduce((sum,r)=>sum+Number(r.count),0);$('roleDistribution').replaceChildren(...data.roles.map(r=>node('div',{class:'workspace-role-row'},node('span',{text:label(r.role)}),node('progress',{max:Math.max(1,total),value:r.count,'aria-label':label(r.role)+' accounts'}),node('b',{text:number(r.count)}))));if(data.unavailable.length)notice('Some metrics unavailable: '+data.unavailable.map(label).join(', '));}
-  async function loadAI(){await loadServices(true);const data=await workspace('ai');$('matchingRows').replaceChildren(...(data.matches===null?[empty('Matching records unavailable.')]:data.matches.length?data.matches.map(r=>listRow(label(r.status),number(r.count)+' matches · mean compatibility '+number(r.mean_score),pill(r.status))):[empty('No matching records yet.')]),listRow('Recorded assistant sessions',number(data.sessions),'') );}
+  const operationFields = {
+    ai: [
+      ['jarred_queue_limit', 'Jarred active job limit', 5, 100, value => number(value) + ' jobs'],
+      ['peer_rules_only', 'Peer matching mode', 0, 1, value => value ? 'Rules only' : 'Use VPS setting'],
+      ['peer_timeout_ms', 'Peer scoring timeout', 100, 3000, value => number(value) + ' ms']
+    ],
+    vps: [
+      ['memory_warning', 'Memory warning threshold', 50, 99, percent],
+      ['disk_warning', 'Disk warning threshold', 50, 99, percent]
+    ]
+  };
+  const operations = {ai:null, vps:null};
+  const operationsUi = {
+    ai: ['aiOperationsRows', 'editAiOperations', 'AI & ML settings'],
+    vps: ['vpsOperationsRows', 'editVpsOperations', 'VPS monitoring settings']
+  };
+
+  async function loadOperations(area) {
+    const [rowsId, editId] = operationsUi[area];
+    const rows = $(rowsId);
+    const edit = $(editId);
+    try {
+      const data = await workspace('operations', {}, 'operations-'+area);
+      operations[area] = data;
+      rows.replaceChildren(...operationFields[area].map(([key, title, , , format]) =>
+        listRow(title, '', node('span', {text:format(data.values[key])}))));
+      if (edit) {
+        edit.disabled = data.revision === null;
+        if (edit.disabled) rows.append(empty('Settings storage is unavailable. Showing defaults.'));
+      }
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      operations[area] = null;
+      if (edit) edit.disabled = true;
+      rows.replaceChildren(empty('Operations settings unavailable.'));
+    }
+  }
+
+  function editOperations(area) {
+    const settings = operations[area];
+    if (settings?.revision == null) return;
+    const fields = operationFields[area];
+    const inputs = fields.map(([key, title, min, max]) => {
+      const setting = key === 'peer_rules_only'
+        ? field(title, key, 'select', [['0','Use VPS setting'],['1','Rules only']])
+        : field(`${title} (${min}–${max})`, key, 'number');
+      const input = setting.querySelector('input,select');
+      input.value = settings.values[key];
+      if (input.type === 'number') {
+        input.min = min;
+        input.max = max;
+        input.required = true;
+      }
+      return setting;
+    });
+    openDialog(operationsUi[area][2], [
+      node('p', {text:area === 'ai'
+        ? 'Changes apply to new queue admissions and peer scoring requests. Existing jobs and user matching preferences are preserved.'
+        : 'These thresholds control warnings in the VPS monitoring dashboard.'}),
+      ...inputs
+    ], async values => {
+      const changes = Object.fromEntries(fields.map(([key]) => [key, Number(values[key])])
+        .filter(([key, value]) => value !== settings.values[key]));
+      if (!Object.keys(changes).length) throw new Error('Change at least one setting.');
+      try {
+        await request('/API/admin/workspace.php', {body:{action:'operations_settings', revision:settings.revision, changes}});
+      } catch (error) {
+        await loadOperations(area);
+        throw error;
+      }
+      await (area === 'ai' ? loadAI() : loadHealth()).catch(error => notice(error.message, true));
+    }, 'Apply settings');
+  }
+  for (const [area, [, editId]] of Object.entries(operationsUi)) {
+    $(editId)?.addEventListener('click', () => editOperations(area));
+  }
+
+  function renderJarredQueue(queue) {
+    const rows = $('jarredQueueRows');
+    if (!queue) {
+      rows.replaceChildren(empty('Queue data unavailable.'));
+      return;
+    }
+    const limit = operations.ai?.values.jarred_queue_limit;
+    const activeLabel = limit == null ? number(queue.active) : `${number(queue.active)} / ${number(limit)}`;
+    rows.replaceChildren(
+      listRow('Active jobs', 'Includes preparing, queued and running', pill(activeLabel, limit != null && queue.active >= limit ? 'degraded' : 'ready')),
+      listRow('Waiting', queue.oldest_waiting_at ? 'Oldest queued at '+new Date(queue.oldest_waiting_at).toLocaleString() : 'No jobs waiting', number(queue.queued)),
+      listRow('Running', queue.expired ? number(queue.expired)+' job leases expired' : 'Jobs claimed by workers', pill(number(queue.running), queue.expired ? 'degraded' : 'ready'))
+    );
+  }
+
+  async function loadAI() {
+    const [result] = await Promise.allSettled([workspace('ai'), loadOperations('ai'), loadServices(true)]);
+    if (result.status === 'rejected') {
+      if (result.reason.name !== 'AbortError') {
+        renderJarredQueue(null);
+        $('matchingRows').replaceChildren(empty('Matching records unavailable.'));
+        throw result.reason;
+      }
+      return;
+    }
+    const data = result.value;
+    renderJarredQueue(data.queue);
+    const matches = data.matches === null ? [empty('Matching records unavailable.')]
+      : data.matches.length ? data.matches.map(row =>
+        listRow(label(row.status), number(row.count)+' matches · mean compatibility '+number(row.mean_score), pill(row.status)))
+        : [empty('No matching records yet.')];
+    $('matchingRows').replaceChildren(...matches, listRow('Recorded assistant sessions', number(data.sessions)));
+  }
   async function loadAudit(){const data=await workspace('audit',{page:pages.audit,q:$('auditSearch').value,level:$('auditLevel').value});tableRows('auditRows',data.items.map(r=>[r.created_at,r.actor||'System',r.action,r.description||'—',pill(r.level)]),5);pager('audit',data);}
-  async function loadHealth(){const results=await Promise.allSettled([request('/API/admin/system-health.php',{key:'host'}),loadServices(true),workspace('audit',{limit:5,level:'error'},'health-warnings')]);if(results[0].status==='fulfilled'){const h=results[0].value.health;$('hostLoad').textContent=number(h.load_1m);$('hostCores').textContent=number(h.cpu_cores)+' logical cores · not CPU utilization';$('hostMemory').textContent=h.memory.percent===null?'—':number(h.memory.percent)+'%';$('hostMemoryDetail').textContent=h.memory.used_kb===null?'Unavailable':number(h.memory.used_kb/1048576)+' / '+number(h.memory.total_kb/1048576)+' GiB';$('hostDisk').textContent=h.disk_percent===null?'—':number(h.disk_percent)+'%';$('hostUptime').textContent=h.uptime_seconds===null?'—':number(Math.floor(h.uptime_seconds/86400))+'d '+Math.floor(h.uptime_seconds%86400/3600)+'h';$('hostPhp').textContent='PHP '+h.php_version;}else{for(const id of ['hostLoad','hostMemory','hostDisk','hostUptime'])$(id).textContent='—';notice('Host measurements unavailable.',true);}if(results[2].status==='fulfilled')$('healthWarnings').replaceChildren(...(results[2].value.items.length?results[2].value.items.map(r=>listRow(r.action,r.description||r.created_at,pill(r.level))):[empty('No recorded application errors in this view.')]));else $('healthWarnings').replaceChildren(empty('Application log source unavailable.'));}
+  let lastCpuSample = null;
+  let cpuFollowUp = null;
+  function renderHost(h) {
+    const sample = h?.cpu_sample;
+    let cpu = null;
+    if (sample && lastCpuSample && h.uptime_seconds >= lastCpuSample.uptime) {
+      const elapsed = sample.total - lastCpuSample.total;
+      const idle = sample.idle - lastCpuSample.idle;
+      if (elapsed > 0 && idle >= 0 && idle <= elapsed) cpu = 100 * (elapsed - idle) / elapsed;
+    }
+    lastCpuSample = sample ? {...sample, uptime:h.uptime_seconds} : null;
+    $('hostCpu').textContent = percent(cpu === null ? null : Math.round(cpu * 10) / 10);
+    $('hostCpuDetail').textContent = !sample ? 'CPU sample unavailable' : cpu === null ? 'Waiting for a second sample' : 'Since the previous sample';
+    $('hostCores').textContent = h ? `${number(h.cpu_cores)} logical cores · 1-min load ${number(h.load_1m)}` : '—';
+    $('hostMemory').textContent = percent(h?.memory.percent);
+    $('hostMemoryDetail').textContent = h?.memory.used_kb == null ? 'Unavailable'
+      : `${number(h.memory.used_kb / 1048576)} / ${number(h.memory.total_kb / 1048576)} GiB`;
+    $('hostDisk').textContent = percent(h?.disk_percent);
+    $('hostDiskDetail').textContent = h?.disk_free_bytes == null ? 'Application filesystem'
+      : number(h.disk_free_bytes / 1073741824)+' GiB free';
+    const uptime = h?.uptime_seconds;
+    $('hostUptime').textContent = uptime == null ? '—'
+      : number(Math.floor(uptime / 86400))+'d '+Math.floor(uptime % 86400 / 3600)+'h';
+    $('hostPhp').textContent = h ? 'PHP '+h.php_version : '—';
+    const values = operations.vps?.values;
+    for (const [id, usage, limit] of [
+      ['hostMemoryStatus', h?.memory.percent, values?.memory_warning],
+      ['hostDiskStatus', h?.disk_percent, values?.disk_warning]
+    ]) {
+      $(id).replaceChildren(...(usage != null && limit != null && usage >= limit
+        ? [pill('At or above warning threshold', 'degraded')] : []));
+    }
+    return sample && cpu === null;
+  }
+
+  async function loadHealth() {
+    clearTimeout(cpuFollowUp);
+    const [host, warnings] = await Promise.allSettled([
+      request('/API/admin/system-health.php', {key:'host'}),
+      workspace('audit', {limit:5, level:'error'}, 'health-warnings'),
+      loadOperations('vps'),
+      loadServices(true)
+    ]);
+    if (warnings.status === 'fulfilled') {
+      const items = warnings.value.items;
+      $('healthWarnings').replaceChildren(...(items.length
+        ? items.map(row => listRow(row.action, row.description || row.created_at, pill(row.level)))
+        : [empty('No recorded application errors in this view.')]));
+    } else if (warnings.reason.name !== 'AbortError') {
+      $('healthWarnings').replaceChildren(empty('Application log source unavailable.'));
+    }
+    if (host.status === 'rejected') {
+      if (host.reason.name !== 'AbortError') {
+        renderHost(null);
+        throw new Error('Host measurements unavailable.');
+      }
+      return;
+    }
+    if (renderHost(host.value.health) && current === 'syshealth') {
+      cpuFollowUp = setTimeout(async () => {
+        if (current !== 'syshealth' || doc.hidden) return;
+        try {
+          const fresh = await request('/API/admin/system-health.php', {key:'host'});
+          renderHost(fresh.health);
+        } catch (error) {
+          if (error.name !== 'AbortError') $('hostCpuDetail').textContent = 'Refresh to retry the CPU sample';
+        }
+      }, 1100);
+    }
+  }
   async function loadAnnouncements(){const data=await workspace('spaces',{kind:'servers',limit:100},'announcement-servers');const select=$('announcementServer'),old=select.value;select.replaceChildren(node('option',{value:'',text:'Choose a server · latest 100'}),...data.items.map(s=>node('option',{value:s.id,text:s.name})));if(data.items.some(s=>String(s.id)===old))select.value=old;}
   const loaders={overview:loadOverview,monitor:loadMonitor,tools:async()=>{},users:loadUsers,servers:loadSpaces,courses:loadCatalog,reports:loadReports,facilitatorrequests:loadRequests,feedback:loadFeedback,analytics:loadAnalytics,aimatching:loadAI,syshealth:loadHealth,activitylogs:loadAudit,announcements:loadAnnouncements};
   let activeLoad=0;async function loadCurrent(silent=false){if(doc.hidden||saving||dialogBusy)return;if(!loaders[current])return;const id=++activeLoad,view=current;if(!silent)setLive('loading','Refreshing');try{await loaders[view]();if(id===activeLoad){setLive('ready',(preferences.refresh?'Auto':'Manual')+' · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));}}catch(error){if(error.name==='AbortError')return;if(id===activeLoad){setLive('error','Data unavailable');notice(error.message,true);}}}

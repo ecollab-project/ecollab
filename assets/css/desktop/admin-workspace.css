@@ -5,3 +5,13 @@
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 
 .workspace-tools-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:20px}.workspace-tool{padding:24px;margin:0;display:flex;flex-direction:column;gap:14px;position:relative}.workspace-tool>.workspace-eyebrow{font-size:8px;letter-spacing:1.1px;max-width:85%}.workspace-tool>[data-icon]{position:absolute;right:21px;top:21px;color:var(--accent)}.workspace-tool h2{font-size:17px}.workspace-tool p{font-size:11px;line-height:1.8;color:var(--muted);flex:1}.workspace-tool button{text-align:left;align-self:flex-start;margin-top:8px}.workspace-tools-links{display:flex;gap:12px;flex-wrap:wrap;padding:20px}.workspace-monitor-tabs{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:20px}.workspace-monitor-tabs button[aria-pressed=true]{color:var(--accent);background:var(--accent-bg);border-color:var(--accent)}.workspace-monitor-actions{display:flex;gap:10px;align-items:center}.workspace-monitor-picker>summary{cursor:pointer;padding:17px 20px;font-size:12px;font-weight:650}.workspace-monitor-stat-note{display:block;font-size:10px;color:var(--muted);margin-top:7px}.workspace-monitor-owner{padding:20px;display:flex;justify-content:space-between;align-items:center;gap:12px}.workspace-monitor-owner strong{font-size:14px}.workspace-monitor-owner p{font-size:10px;color:var(--muted);margin-top:7px}.workspace-monitor-message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;max-width:850px}.workspace-monitor-table-controls{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--border)}.workspace-monitor-table-controls input{max-width:380px;width:100%}.workspace-monitor-table-controls small{color:var(--muted);font-size:10px}#reportsServer{width:160px;min-width:120px;font-size:11px}@media(max-width:1100px){.workspace-tools-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.workspace-tools-grid{grid-template-columns:1fr}.workspace-monitor-actions{flex-wrap:wrap}.workspace-monitor-owner{align-items:flex-start;flex-direction:column}.workspace-monitor-table-controls{align-items:flex-start;flex-direction:column}}
+
+.workspace-operations-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  padding: 0 20px 12px;
+}
+#page-syshealth .workspace-stat [data-state="degraded"] {
+  margin-top: 6px;
+}

@@ -50,5 +50,17 @@ $client->reply=['version'=>'semantic-v1','scores'=>[80]];
 check($client->scores($profile, [[]]) === [null], 'Empty candidate has no ML score');
 $client->throws=true;
 check($client->scores($profile, [$profile]) === [null], 'Timeout fallback');
+if (class_exists(PDO::class) && in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    $db = new PDO('sqlite::memory:');
+    $db->exec('CREATE TABLE admin_operations_settings (id INTEGER PRIMARY KEY, revision INTEGER, peer_rules_only INTEGER);
+        INSERT INTO admin_operations_settings VALUES (1, 1, 1)');
+    $peer = new StubSemanticClient($db);
+    $peer->reply = ['version'=>'semantic-v1','scores'=>[80]];
+    check($peer->scores($profile, [$profile]) === [null] && $peer->calls === 0, 'Rules-only mode bypasses ML');
+    $db->exec('UPDATE admin_operations_settings SET peer_rules_only = 0 WHERE id = 1');
+    $peer = new StubSemanticClient($db);
+    $peer->reply = ['version'=>'semantic-v1','scores'=>[80]];
+    check($peer->scores($profile, [$profile]) === [80.], 'New scoring requests pick up the saved mode');
+}
 unset($_ENV['PEER_ML_ENABLED']);
 echo "Peer ML regression checks passed\n";
