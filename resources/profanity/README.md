@@ -1,14 +1,19 @@
 # eCollab profanity dictionaries
 
-The moderation engine reads `en.txt` and `fil.txt` from this directory when present.
-These are upstream word lists, not the facilitator-managed additions.
+The moderation engine reads `en.txt` and `fil.txt` from this directory.
+Install or refresh them by running:
 
-Source: LDNOOBWV2/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words_V2
-Repository: https://github.com/LDNOOBWV2/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words_V2
-License: CC0-1.0 (see upstream LICENSE)
+```bash
+php scripts/sync-profanity-dictionaries.php
+```
 
-To install or refresh the source lists, download the upstream `data/en.txt` and
-`data/fil.txt` files into this directory and retain the upstream license/source
-notice in the distribution. Review language-specific false positives before
-enabling enforcement in production. Facilitator-approved entries are stored in
-MariaDB and never written back into upstream files.
+Upstream source: [LDNOOBWV2 profanity lists](https://github.com/LDNOOBWV2/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words_V2)
+
+License: CC0 1.0 Universal. The sync script also downloads the upstream license
+text as `UPSTREAM-LICENSE`.
+
+The upstream project documents 75 languages and more than 50,000 expressions;
+this integration currently loads English and Filipino only. Lists are not a
+definitive policy: review questionable terms and false positives before
+production enforcement. Facilitator-approved entries are stored separately in
+MariaDB and are never written into the upstream files.
