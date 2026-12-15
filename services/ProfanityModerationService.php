@@ -12,8 +12,8 @@ final class ProfanityModerationService
 {
     private const DICTIONARY_DIR = __DIR__ . '/../resources/profanity';
     private const LEET = [
-        '0'=>'o','1'=>'i','!'=>'i','|'=>'i','3'=>'e','4'=>'a','@'=>'a',
-        '5'=>'s','$'=>'s','7'=>'t','8'=>'b',
+        '0'=>'o','1'=>'i','3'=>'e','4'=>'a','@'=>'a',
+        '5'=>'s','7'=>'t','8'=>'b',
     ];
 
     public static function normalize(string $value): string
@@ -23,6 +23,9 @@ final class ProfanityModerationService
             $value = Normalizer::normalize($value, Normalizer::FORM_KC) ?: $value;
         }
         $value = mb_strtolower($value, 'UTF-8');
+        $value = preg_replace('/(?<=[\p{L}\p{N}])!(?=[\p{L}\p{N}])/u', 'i', $value) ?? $value;
+        $value = preg_replace('/(?<=[\p{L}\p{N}])\|(?=[\p{L}\p{N}])/u', 'i', $value) ?? $value;
+        $value = preg_replace('/(?<![\p{L}\p{N}])\$(?=[\p{L}\p{N}])/u', 's', $value) ?? $value;
         $value = strtr($value, [
             'а'=>'a','е'=>'e','о'=>'o','р'=>'p','с'=>'c','х'=>'x','у'=>'y',
             'і'=>'i','ј'=>'j','ѕ'=>'s','ԁ'=>'d','ո'=>'n','к'=>'k','м'=>'m',
