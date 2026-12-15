@@ -313,7 +313,11 @@ class ChatServer implements MessageComponentInterface
         $channelId=(int)($data['channel_id']??$meta['channel_id']??0);
         if(!$channelId||empty($data['message']))return;
         $message=$data['message'];
-        $content=is_array($message)?(string)($message['content']??''):'';
+        if(!is_array($message)||!array_key_exists('content',$message)||!is_string($message['content'])){
+            $from->send(json_encode(['type'=>'error','message'=>'Invalid chat message payload']));
+            return;
+        }
+        $content=$message['content'];
         if($content!==''){
             try{
                 $stmt=$this->db->prepare('SELECT server_id FROM channels WHERE id=:cid LIMIT 1');
