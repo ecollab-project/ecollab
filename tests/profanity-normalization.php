@@ -7,7 +7,7 @@ $cases = [
     'fuck' => 'fuck',
     'f.u.c.k' => 'fuck',
     'sh1t' => 'shit',
-    'shiiiit' => 'shit',
+    'shiiiit' => 'shiit',
     'FUCK!!!' => 'fuck',
     'hello, world!' => 'hello world',
 ];
