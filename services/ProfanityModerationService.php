@@ -65,6 +65,24 @@ final class ProfanityModerationService
         return $terms;
     }
 
+    /** @param array<int,string> $tokens @return array<int,string> */
+    private static function joinSingleCharacterRuns(array $tokens): array
+    {
+        $joined = [];
+        for ($i = 0, $count = count($tokens); $i < $count;) {
+            if (mb_strlen($tokens[$i], 'UTF-8') !== 1) {
+                $joined[] = $tokens[$i++];
+                continue;
+            }
+            $run = [];
+            while ($i < $count && mb_strlen($tokens[$i], 'UTF-8') === 1) {
+                $run[] = $tokens[$i++];
+            }
+            $joined[] = count($run) > 1 ? implode('', $run) : $run[0];
+        }
+        return $joined;
+    }
+
     /** @return array<int,array{term:string,matched:string,source:string,language:string}> */
     public function scan(PDO $db, string $text, int $serverId = 0): array
     {
@@ -101,24 +119,27 @@ final class ProfanityModerationService
             if (!$termTokens) continue;
             $collapsedTerms[implode(' ', array_map([self::class, 'collapseRepeats'], $termTokens))] = $entry;
         }
-        $maxWidth = min(5, count($tokens));
-        for ($width = 1; $width <= $maxWidth; $width++) {
-            for ($i = 0, $last = count($tokens) - $width; $i <= $last; $i++) {
-                $slice = array_slice($tokens, $i, $width);
-                $candidate = implode(' ', $slice);
-                $entry = $terms[$candidate] ?? null;
-                if ($entry === null) {
-                    $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
-                    if ($collapsedSlice !== $slice) {
-                        $entry = $collapsedTerms[implode(' ', $collapsedSlice)] ?? null;
+        $candidateStreams = [$tokens, self::joinSingleCharacterRuns($tokens)];
+        foreach ($candidateStreams as $candidateTokens) {
+            $maxWidth = min(5, count($candidateTokens));
+            for ($width = 1; $width <= $maxWidth; $width++) {
+                for ($i = 0, $last = count($candidateTokens) - $width; $i <= $last; $i++) {
+                    $slice = array_slice($candidateTokens, $i, $width);
+                    $candidate = implode(' ', $slice);
+                    $entry = $terms[$candidate] ?? null;
+                    if ($entry === null) {
+                        $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
+                        if ($collapsedSlice !== $slice) {
+                            $entry = $collapsedTerms[implode(' ', $collapsedSlice)] ?? null;
+                        }
                     }
-                }
-                if ($entry !== null) {
-                    $key = $entry['term'] . '|' . $entry['language'];
-                    $matches[$key] = [
-                        'term'=>$entry['term'],'matched'=>$candidate,
-                        'source'=>$entry['source'],'language'=>$entry['language']
-                    ];
+                    if ($entry !== null) {
+                        $key = $entry['term'] . '|' . $entry['language'];
+                        $matches[$key] = [
+                            'term'=>$entry['term'],'matched'=>$candidate,
+                            'source'=>$entry['source'],'language'=>$entry['language']
+                        ];
+                    }
                 }
             }
         }
@@ -129,14 +150,17 @@ final class ProfanityModerationService
     {
         $textTokens = preg_split('/\s+/u', self::normalize($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         $termTokens = preg_split('/\s+/u', self::normalize($term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-        if (!$textTokens || !$termTokens || count($termTokens) > count($textTokens)) return false;
-        $width = count($termTokens);
+        if (!$textTokens || !$termTokens) return false;
         $collapsedTerm = array_map([self::class, 'collapseRepeats'], $termTokens);
-        for ($i = 0, $last = count($textTokens) - $width; $i <= $last; $i++) {
-            $slice = array_slice($textTokens, $i, $width);
-            if ($slice === $termTokens) return true;
-            $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
-            if ($collapsedSlice !== $slice && $collapsedSlice === $collapsedTerm) return true;
+        foreach ([$textTokens, self::joinSingleCharacterRuns($textTokens)] as $candidateTokens) {
+            if (count($termTokens) > count($candidateTokens)) continue;
+            $width = count($termTokens);
+            for ($i = 0, $last = count($candidateTokens) - $width; $i <= $last; $i++) {
+                $slice = array_slice($candidateTokens, $i, $width);
+                if ($slice === $termTokens) return true;
+                $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
+                if ($collapsedSlice !== $slice && $collapsedSlice === $collapsedTerm) return true;
+            }
         }
         return false;
     }
