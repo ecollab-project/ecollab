@@ -19,7 +19,7 @@ $base = 'https://raw.githubusercontent.com/LDNOOBWV2/List-of-Dirty-Naughty-Obsce
 $files = [
     'en.txt' => 'data/en.txt',
     'fil.txt' => 'data/fil.txt',
-    'UPSTREAM-LICENSE' => 'LICENSE',
+    'UPSTREAM-LICENSE.txt' => 'LICENSE',
 ];
 foreach ($files as $name => $relativeUrl) {
     $curl = curl_init($base . $relativeUrl);
