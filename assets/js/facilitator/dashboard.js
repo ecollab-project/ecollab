@@ -323,6 +323,8 @@ async function facReviewProfanity(button, decision){
     term=(prompt('Enter the missed profanity word or short phrase exactly as it appears in the reported message:')||'').trim();
     if(!term)return;
   }
+  const language=decision==='confirmed'?(prompt('Language code for this term: en (English) or fil (Filipino)','en')||'en').trim().toLowerCase():'en';
+  if(decision==='confirmed'&&!['en','fil'].includes(language)){toast('Use en or fil for the dictionary language.','error','❌');return;}
   const note=(decision==='dismissed'?'Facilitator reviewed the report and did not confirm profanity.':'Facilitator confirmed the missed profanity term.');
   const csrf=document.querySelector('meta[name="csrf-token"]')?.content||FAC_DATA?.csrfToken||'';
   button.disabled=true;
@@ -330,7 +332,7 @@ async function facReviewProfanity(button, decision){
     const response=await fetch((window.ECOLLAB_BASE||'')+'/API/facilitator/profanity-review.php',{
       method:'POST',credentials:'same-origin',
       headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
-      body:JSON.stringify({report_id:reportId,decision,term,language:'en',note})
+      body:JSON.stringify({report_id:reportId,decision,term,language,note})
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data.success)throw new Error(data.error||'Unable to review profanity report');
