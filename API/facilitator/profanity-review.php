@@ -71,7 +71,10 @@ try {
             ProfanityModerationService::addFacilitatorTerm(
                 $db, $term, $language, (int)$row['channel_server_id'], $reportId, (int)$user['id']
             );
-            $resolutionNote = 'Confirmed profanity; added term to this space dictionary.' . ($note !== '' ? ' ' . $note : '');
+            // Preserve the evidence row but remove confirmed abusive content from normal chat views.
+            $db->prepare('UPDATE messages SET is_deleted=1,deleted_at=NOW() WHERE id=:mid AND is_deleted=0')
+                ->execute([':mid'=>(int)$row['message_id']]);
+            $resolutionNote = 'Confirmed profanity; message removed and term added to this space dictionary.' . ($note !== '' ? ' ' . $note : '');
             $db->prepare("UPDATE content_reports SET status='resolved',resolved_by=:uid,resolved_at=NOW(),resolution_note=:note WHERE id=:id")
                 ->execute([':uid'=>$user['id'], ':note'=>$resolutionNote, ':id'=>$reportId]);
             $db->prepare("UPDATE profanity_report_scans SET reviewed_by=:uid,reviewed_at=NOW(),decision='confirmed' WHERE report_id=:id")
