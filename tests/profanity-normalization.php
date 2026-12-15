@@ -23,6 +23,7 @@ foreach ($cases as $input => $expected) {
 
 $containsCases = [
     ['f.u.c.k', 'fuck', true],
+    ['f u c k', 'fuck', true],
     ['fuuuck', 'fuck', true],
     ['class', 'ass', false],
     ['as', 'ass', false],
