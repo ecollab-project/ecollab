@@ -80,8 +80,18 @@ try {
             $db->prepare("UPDATE profanity_report_scans SET reviewed_by=:uid,reviewed_at=NOW(),decision='confirmed' WHERE report_id=:id")
                 ->execute([':uid'=>$user['id'], ':id'=>$reportId]);
         } else {
+            if ($term !== '') {
+                if (!ProfanityModerationService::containsTerm((string)$row['content'], $term)) {
+                    throw new InvalidArgumentException('The exemption term must appear in the reported message after normalization.');
+                }
+                ProfanityModerationService::disableTerm(
+                    $db, $term, $language, (int)$row['channel_server_id'], $reportId, (int)$user['id']
+                );
+            }
+            $dismissNote = $note ?: 'Facilitator determined the report did not establish profanity.';
+            if ($term !== '') $dismissNote .= ' Exempted the term from this space dictionary.';
             $db->prepare("UPDATE content_reports SET status='dismissed',resolved_by=:uid,resolved_at=NOW(),resolution_note=:note WHERE id=:id")
-                ->execute([':uid'=>$user['id'], ':note'=>$note ?: 'Facilitator determined the report did not establish profanity.', ':id'=>$reportId]);
+                ->execute([':uid'=>$user['id'], ':note'=>$dismissNote, ':id'=>$reportId]);
             $db->prepare("UPDATE profanity_report_scans SET reviewed_by=:uid,reviewed_at=NOW(),decision='dismissed' WHERE report_id=:id")
                 ->execute([':uid'=>$user['id'], ':id'=>$reportId]);
         }
