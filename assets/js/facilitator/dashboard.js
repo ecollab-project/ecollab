@@ -322,9 +322,11 @@ async function facReviewProfanity(button, decision){
   if(decision==='confirmed'){
     term=(prompt('Enter the missed profanity word or short phrase exactly as it appears in the reported message:')||'').trim();
     if(!term)return;
+  }else{
+    term=(prompt('Optional: enter a word that was incorrectly flagged so it can be exempted in this server. Leave blank to only dismiss the report:')||'').trim();
   }
-  const language=decision==='confirmed'?(prompt('Language code for this term: en (English) or fil (Filipino)','en')||'en').trim().toLowerCase():'en';
-  if(decision==='confirmed'&&!['en','fil'].includes(language)){toast('Use en or fil for the dictionary language.','error','❌');return;}
+  const language=term?(prompt('Language code for this term: en (English) or fil (Filipino)','en')||'en').trim().toLowerCase():'en';
+  if(term&&!['en','fil'].includes(language)){toast('Use en or fil for the dictionary language.','error','❌');return;}
   const note=(decision==='dismissed'?'Facilitator reviewed the report and did not confirm profanity.':'Facilitator confirmed the missed profanity term.');
   const csrf=document.querySelector('meta[name="csrf-token"]')?.content||FAC_DATA?.csrfToken||'';
   button.disabled=true;
@@ -336,7 +338,7 @@ async function facReviewProfanity(button, decision){
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok||!data.success)throw new Error(data.error||'Unable to review profanity report');
-    toast(decision==='confirmed'?'Profanity confirmed and added to this server dictionary.':'Report dismissed.','success','✅');
+    toast(decision==='confirmed'?'Profanity confirmed, message removed and term added to this server dictionary.':(term?'Report dismissed and term exempted in this server.':'Report dismissed.'),'success','✅');
     const sid=Number(button.dataset.sid||0);if(sid)loadFacReports(sid);
   }catch(error){button.disabled=false;toast(error.message||'Unable to review report.','error','❌');}
 }
