@@ -1,0 +1,10 @@
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+This file is the upstream CC0 1.0 Universal license text. The profanity word
+lists in this directory are sourced from:
+https://github.com/LDNOOBWV2/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words_V2
+
+See the upstream LICENSE file for the complete legal text and
+https://creativecommons.org/publicdomain/zero/1.0/ for the canonical license.
