@@ -94,6 +94,22 @@ final class ProfanityModerationService
         return array_values($matches);
     }
 
+    public static function containsTerm(string $text, string $term): bool
+    {
+        $textTokens = preg_split('/\s+/u', self::normalize($text), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $termTokens = preg_split('/\s+/u', self::normalize($term), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (!$textTokens || !$termTokens || count($termTokens) > count($textTokens)) return false;
+        $width = count($termTokens);
+        $collapsedTerm = array_map([self::class, 'collapseRepeats'], $termTokens);
+        for ($i = 0, $last = count($textTokens) - $width; $i <= $last; $i++) {
+            $slice = array_slice($textTokens, $i, $width);
+            if ($slice === $termTokens) return true;
+            $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
+            if ($collapsedSlice !== $slice && $collapsedSlice === $collapsedTerm) return true;
+        }
+        return false;
+    }
+
     private static function collapseRepeats(string $value): string
     {
         return preg_replace('/(\p{L})\1+/u', '$1', $value) ?? $value;
