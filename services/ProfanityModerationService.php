@@ -72,9 +72,17 @@ final class ProfanityModerationService
             $needleTokens = preg_split('/\s+/u', $entry['term'], -1, PREG_SPLIT_NO_EMPTY) ?: [];
             if (!$needleTokens || count($needleTokens) > count($tokens)) continue;
             $width = count($needleTokens);
+            $collapsedNeedle = array_map([self::class, 'collapseRepeats'], $needleTokens);
             for ($i = 0, $last = count($tokens) - $width; $i <= $last; $i++) {
-                if (array_slice($tokens, $i, $width) === $needleTokens) {
-                    $matched = implode(' ', array_slice($tokens, $i, $width));
+                $slice = array_slice($tokens, $i, $width);
+                $exact = ($slice === $needleTokens);
+                $collapsed = false;
+                if (!$exact) {
+                    $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
+                    $collapsed = ($collapsedSlice !== $slice) && ($collapsedSlice === $collapsedNeedle);
+                }
+                if ($exact || $collapsed) {
+                    $matched = implode(' ', $slice);
                     $matches[$entry['term'] . '|' . $entry['language']] = [
                         'term'=>$entry['term'],'matched'=>$matched,
                         'source'=>$entry['source'],'language'=>$entry['language']
@@ -84,6 +92,11 @@ final class ProfanityModerationService
             }
         }
         return array_values($matches);
+    }
+
+    private static function collapseRepeats(string $value): string
+    {
+        return preg_replace('/(\p{L})\1+/u', '$1', $value) ?? $value;
     }
 
     public function assertClean(PDO $db, string $text, int $serverId = 0): void
