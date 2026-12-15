@@ -39,6 +39,32 @@ final class ProfanityModerationService
         return trim(preg_replace('/\s+/u', ' ', $value) ?? $value);
     }
 
+    /** @return array<string,array{term:string,source:string,language:string}> */
+    private static function loadUpstreamTerms(): array
+    {
+        $englishPath = self::DICTIONARY_DIR . '/en.txt';
+        $filipinoPath = self::DICTIONARY_DIR . '/fil.txt';
+        $englishMtime = is_file($englishPath) ? (int)filemtime($englishPath) : 0;
+        $filipinoMtime = is_file($filipinoPath) ? (int)filemtime($filipinoPath) : 0;
+        $cacheKey = 'ecollab.profanity.upstream.v1.' . $englishMtime . '.' . $filipinoMtime;
+        if (function_exists('apcu_fetch')) {
+            $success = false;
+            $cached = apcu_fetch($cacheKey, $success);
+            if ($success && is_array($cached)) return $cached;
+        }
+
+        $terms = [];
+        foreach (['en' => $englishPath, 'fil' => $filipinoPath] as $language => $path) {
+            if (!is_file($path) || !is_readable($path)) continue;
+            foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                $term = self::normalize($line);
+                if ($term !== '') $terms[$term] = ['term'=>$term,'source'=>'upstream','language'=>$language];
+            }
+        }
+        if (function_exists('apcu_store')) apcu_store($cacheKey, $terms, 600);
+        return $terms;
+    }
+
     /** @return array<int,array{term:string,matched:string,source:string,language:string}> */
     public function scan(PDO $db, string $text, int $serverId = 0): array
     {
@@ -47,15 +73,7 @@ final class ProfanityModerationService
         $tokens = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if (!$tokens) return [];
 
-        $terms = [];
-        foreach (['en', 'fil'] as $language) {
-            $path = self::DICTIONARY_DIR . '/' . $language . '.txt';
-            if (!is_file($path) || !is_readable($path)) continue;
-            foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
-                $term = self::normalize($line);
-                if ($term !== '') $terms[$term] = ['term'=>$term,'source'=>'upstream','language'=>$language];
-            }
-        }
+        $terms = self::loadUpstreamTerms();
 
         $stmt = $db->prepare(
             "SELECT normalized_term, term, language, source
