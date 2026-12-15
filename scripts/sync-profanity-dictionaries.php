@@ -37,7 +37,7 @@ foreach ($files as $name => $relativeUrl) {
     if (!is_string($body) || $status !== 200 || strlen($body) < 20 || strlen($body) > 5_000_000) {
         throw new RuntimeException("Download failed for {$relativeUrl} (HTTP {$status}): {$error}");
     }
-    if ($name !== 'UPSTREAM-LICENSE' && preg_match('/[^\x09\x0A\x0D\x20-\x7E\xC2-\xF4]/', $body)) {
+    if ($name !== 'UPSTREAM-LICENSE' && preg_match('//u', $body) !== 1) {
         throw new RuntimeException("Unexpected binary content in {$relativeUrl}");
     }
     $tmp = $targetDir . '/' . $name . '.tmp';
