@@ -1,0 +1,120 @@
+<?php
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/database/config/db.php';
+
+/**
+ * eCollab profanity moderation.
+ * Upstream dictionaries are imported into resources/profanity/*.txt from the
+ * CC0 LDNOOBW V2 project. Facilitator-approved terms are stored separately.
+ */
+final class ProfanityModerationService
+{
+    private const DICTIONARY_DIR = __DIR__ . '/../resources/profanity';
+    private const LEET = [
+        '0'=>'o','1'=>'i','!'=>'i','|'=>'i','3'=>'e','4'=>'a','@'=>'a',
+        '5'=>'s','$'=>'s','7'=>'t','8'=>'b',
+    ];
+
+    public static function normalize(string $value): string
+    {
+        $value = trim($value);
+        if (class_exists('Normalizer')) {
+            $value = Normalizer::normalize($value, Normalizer::FORM_KC) ?: $value;
+        }
+        $value = mb_strtolower($value, 'UTF-8');
+        $value = strtr($value, [
+            'а'=>'a','е'=>'e','о'=>'o','р'=>'p','с'=>'c','х'=>'x','у'=>'y',
+            'і'=>'i','ј'=>'j','ѕ'=>'s','ԁ'=>'d','ո'=>'n','к'=>'k','м'=>'m',
+        ]);
+        // Remove punctuation inserted between letters: f.u.c.k -> fuck.
+        $value = preg_replace('/(?<=\p{L})[^\p{L}\p{N}\s]+(?=\p{L})/u', '', $value) ?? $value;
+        $value = strtr($value, self::LEET);
+        // Collapse deliberate character repetition without changing ordinary doubles.
+        $value = preg_replace('/(\p{L})\1{2,}/u', '$1$1', $value) ?? $value;
+        $value = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $value) ?? $value;
+        return trim(preg_replace('/\s+/u', ' ', $value) ?? $value);
+    }
+
+    /** @return array<int,array{term:string,matched:string,source:string,language:string}> */
+    public function scan(PDO $db, string $text, int $serverId = 0): array
+    {
+        $normalized = self::normalize($text);
+        if ($normalized === '') return [];
+        $tokens = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if (!$tokens) return [];
+
+        $terms = [];
+        foreach (['en', 'fil'] as $language) {
+            $path = self::DICTIONARY_DIR . '/' . $language . '.txt';
+            if (!is_file($path) || !is_readable($path)) continue;
+            foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+                $term = self::normalize($line);
+                if ($term !== '') $terms[$term . '|' . $language] = ['term'=>$term,'source'=>'upstream','language'=>$language];
+            }
+        }
+
+        $stmt = $db->prepare(
+            "SELECT normalized_term, term, language, source
+             FROM profanity_terms
+             WHERE status='approved' AND scope_server_id IN (0, :sid)"
+        );
+        $stmt->execute([':sid' => $serverId]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $term = self::normalize((string)$row['normalized_term']);
+            if ($term !== '') $terms[$term . '|' . $row['language']] = [
+                'term'=>$term,'source'=>(string)$row['source'],'language'=>(string)$row['language']
+            ];
+        }
+
+        $matches = [];
+        foreach ($terms as $entry) {
+            $needleTokens = preg_split('/\s+/u', $entry['term'], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if (!$needleTokens || count($needleTokens) > count($tokens)) continue;
+            $width = count($needleTokens);
+            for ($i = 0, $last = count($tokens) - $width; $i <= $last; $i++) {
+                if (array_slice($tokens, $i, $width) === $needleTokens) {
+                    $matched = implode(' ', array_slice($tokens, $i, $width));
+                    $matches[$entry['term'] . '|' . $entry['language']] = [
+                        'term'=>$entry['term'],'matched'=>$matched,
+                        'source'=>$entry['source'],'language'=>$entry['language']
+                    ];
+                    break;
+                }
+            }
+        }
+        return array_values($matches);
+    }
+
+    public function assertClean(PDO $db, string $text, int $serverId = 0): void
+    {
+        if ($this->scan($db, $text, $serverId)) {
+            throw new RuntimeException('Please revise your message before sending. It contains language blocked by the community guidelines.', 422);
+        }
+    }
+
+    public static function addFacilitatorTerm(PDO $db, string $term, string $language, int $serverId, int $reportId, int $facilitatorId): void
+    {
+        $normalized = self::normalize($term);
+        $tokens = preg_split('/\s+/u', $normalized, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($normalized === '' || mb_strlen($normalized, 'UTF-8') > 100 || count($tokens) > 5) {
+            throw new InvalidArgumentException('Enter a valid word or short phrase (maximum 100 characters and five words).');
+        }
+        if (!preg_match('/^[a-z]{2,12}$/', $language)) {
+            throw new InvalidArgumentException('Invalid language code.');
+        }
+
+        $insert = $db->prepare(
+            "INSERT INTO profanity_terms
+                (term, normalized_term, language, scope_server_id, source, source_report_id, status, approved_by, approved_at)
+             VALUES (:term, :normalized, :language, :sid, 'facilitator', :report, 'approved', :uid, NOW())
+             ON DUPLICATE KEY UPDATE
+                term=VALUES(term), source='facilitator', source_report_id=VALUES(source_report_id),
+                status='approved', approved_by=VALUES(approved_by), approved_at=NOW()"
+        );
+        $insert->execute([
+            ':term'=>$term, ':normalized'=>$normalized, ':language'=>$language,
+            ':sid'=>$serverId, ':report'=>$reportId, ':uid'=>$facilitatorId
+        ]);
+    }
+}
