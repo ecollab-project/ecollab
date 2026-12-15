@@ -50,7 +50,7 @@ final class ProfanityModerationService
             if (!is_file($path) || !is_readable($path)) continue;
             foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
                 $term = self::normalize($line);
-                if ($term !== '') $terms[$term . '|' . $language] = ['term'=>$term,'source'=>'upstream','language'=>$language];
+                if ($term !== '') $terms[$term] = ['term'=>$term,'source'=>'upstream','language'=>$language];
             }
         }
 
@@ -62,32 +62,36 @@ final class ProfanityModerationService
         $stmt->execute([':sid' => $serverId]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $term = self::normalize((string)$row['normalized_term']);
-            if ($term !== '') $terms[$term . '|' . $row['language']] = [
+            if ($term !== '') $terms[$term] = [
                 'term'=>$term,'source'=>(string)$row['source'],'language'=>(string)$row['language']
             ];
         }
 
         $matches = [];
+        $collapsedTerms = [];
         foreach ($terms as $entry) {
-            $needleTokens = preg_split('/\s+/u', $entry['term'], -1, PREG_SPLIT_NO_EMPTY) ?: [];
-            if (!$needleTokens || count($needleTokens) > count($tokens)) continue;
-            $width = count($needleTokens);
-            $collapsedNeedle = array_map([self::class, 'collapseRepeats'], $needleTokens);
+            $termTokens = preg_split('/\s+/u', $entry['term'], -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            if (!$termTokens) continue;
+            $collapsedTerms[implode(' ', array_map([self::class, 'collapseRepeats'], $termTokens))] = $entry;
+        }
+        $maxWidth = min(5, count($tokens));
+        for ($width = 1; $width <= $maxWidth; $width++) {
             for ($i = 0, $last = count($tokens) - $width; $i <= $last; $i++) {
                 $slice = array_slice($tokens, $i, $width);
-                $exact = ($slice === $needleTokens);
-                $collapsed = false;
-                if (!$exact) {
+                $candidate = implode(' ', $slice);
+                $entry = $terms[$candidate] ?? null;
+                if ($entry === null) {
                     $collapsedSlice = array_map([self::class, 'collapseRepeats'], $slice);
-                    $collapsed = ($collapsedSlice !== $slice) && ($collapsedSlice === $collapsedNeedle);
+                    if ($collapsedSlice !== $slice) {
+                        $entry = $collapsedTerms[implode(' ', $collapsedSlice)] ?? null;
+                    }
                 }
-                if ($exact || $collapsed) {
-                    $matched = implode(' ', $slice);
-                    $matches[$entry['term'] . '|' . $entry['language']] = [
-                        'term'=>$entry['term'],'matched'=>$matched,
+                if ($entry !== null) {
+                    $key = $entry['term'] . '|' . $entry['language'];
+                    $matches[$key] = [
+                        'term'=>$entry['term'],'matched'=>$candidate,
                         'source'=>$entry['source'],'language'=>$entry['language']
                     ];
-                    break;
                 }
             }
         }
