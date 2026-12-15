@@ -65,9 +65,7 @@ try {
 
         if ($decision === 'confirmed') {
             if ($term === '') throw new InvalidArgumentException('Enter the missed profanity term to add to the dictionary.');
-            $normalizedText = ProfanityModerationService::normalize((string)$row['content']);
-            $normalizedTerm = ProfanityModerationService::normalize($term);
-            if ($normalizedTerm === '' || !preg_match('/(?:^| )' . preg_quote($normalizedTerm, '/') . '(?: |$)/u', $normalizedText)) {
+            if (!ProfanityModerationService::containsTerm((string)$row['content'], $term)) {
                 throw new InvalidArgumentException('The term must appear in the reported message after normalization.');
             }
             ProfanityModerationService::addFacilitatorTerm(
