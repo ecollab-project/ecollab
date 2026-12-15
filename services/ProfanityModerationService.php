@@ -76,14 +76,20 @@ final class ProfanityModerationService
         $terms = self::loadUpstreamTerms();
 
         $stmt = $db->prepare(
-            "SELECT normalized_term, term, language, source
+            "SELECT normalized_term, term, language, source, status, scope_server_id
              FROM profanity_terms
-             WHERE status='approved' AND scope_server_id IN (0, :sid)"
+             WHERE scope_server_id IN (0, :sid)
+             ORDER BY scope_server_id ASC"
         );
         $stmt->execute([':sid' => $serverId]);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $term = self::normalize((string)$row['normalized_term']);
-            if ($term !== '') $terms[$term] = [
+            if ($term === '') continue;
+            if (($row['status'] ?? 'approved') === 'disabled') {
+                unset($terms[$term]);
+                continue;
+            }
+            $terms[$term] = [
                 'term'=>$term,'source'=>(string)$row['source'],'language'=>(string)$row['language']
             ];
         }
@@ -145,6 +151,29 @@ final class ProfanityModerationService
         if ($this->scan($db, $text, $serverId)) {
             throw new RuntimeException('Please revise your message before sending. It contains language blocked by the community guidelines.', 422);
         }
+    }
+
+    public static function disableTerm(PDO $db, string $term, string $language, int $serverId, int $reportId, int $facilitatorId): void
+    {
+        $normalized = self::normalize($term);
+        if ($normalized === '' || mb_strlen($normalized, 'UTF-8') > 100) {
+            throw new InvalidArgumentException('Enter a valid word or short phrase to exempt.');
+        }
+        if (!preg_match('/^[a-z]{2,12}$/', $language)) {
+            throw new InvalidArgumentException('Invalid language code.');
+        }
+        $insert = $db->prepare(
+            "INSERT INTO profanity_terms
+                (term, normalized_term, language, scope_server_id, source, source_report_id, status, approved_by, approved_at)
+             VALUES (:term, :normalized, :language, :sid, 'upstream', :report, 'disabled', :uid, NOW())
+             ON DUPLICATE KEY UPDATE
+                term=VALUES(term), source='upstream', source_report_id=VALUES(source_report_id),
+                status='disabled', approved_by=VALUES(approved_by), approved_at=NOW()"
+        );
+        $insert->execute([
+            ':term'=>$term, ':normalized'=>$normalized, ':language'=>$language,
+            ':sid'=>$serverId, ':report'=>$reportId, ':uid'=>$facilitatorId
+        ]);
     }
 
     public static function addFacilitatorTerm(PDO $db, string $term, string $language, int $serverId, int $reportId, int $facilitatorId): void
