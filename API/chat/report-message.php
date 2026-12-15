@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/database/config/db.php';
 require_once dirname(__DIR__, 2) . '/security/middleware/AuthMiddleware.php';
+require_once dirname(__DIR__, 2) . '/services/ProfanityModerationService.php';
 
 header('Content-Type: application/json');
 AuthMiddleware::startSession();
@@ -79,6 +80,27 @@ try {
         ':reason'   => $reason,
         ':desc'     => $description ?: null,
     ]);
+
+    $reportId = (int)$db->lastInsertId();
+    // Scan the immutable reported message snapshot and retain only match metadata + a hash.
+    try {
+        $contentStmt = $db->prepare('SELECT content FROM messages WHERE id=:mid LIMIT 1');
+        $contentStmt->execute([':mid' => $messageId]);
+        $reportedContent = (string)($contentStmt->fetchColumn() ?: '');
+        $matches = (new ProfanityModerationService())->scan($db, $reportedContent, (int)($chan['server_id'] ?? 0));
+        $db->prepare(
+            "INSERT INTO profanity_report_scans
+                (report_id,message_id,scan_status,matches_json,content_sha256,created_at)
+             VALUES (:rid,:mid,:status,:matches,:hash,NOW())"
+        )->execute([
+            ':rid'=>$reportId, ':mid'=>$messageId,
+            ':status'=>$matches ? 'matched' : 'clean',
+            ':matches'=>json_encode($matches, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
+            ':hash'=>hash('sha256', $reportedContent)
+        ]);
+    } catch (Throwable $scanError) {
+        error_log('[report-message] profanity scan unavailable: '.$scanError->getMessage());
+    }
 
     echo json_encode(['success' => true, 'message' => 'Report submitted successfully']);
 
