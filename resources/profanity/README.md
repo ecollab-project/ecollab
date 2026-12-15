@@ -10,7 +10,7 @@ php scripts/sync-profanity-dictionaries.php
 Upstream source: [LDNOOBWV2 profanity lists](https://github.com/LDNOOBWV2/List-of-Dirty-Naughty-Obscene-and-Otherwise-Bad-Words_V2)
 
 License: CC0 1.0 Universal. The sync script also downloads the upstream license
-text as `UPSTREAM-LICENSE`.
+text as `UPSTREAM-LICENSE.txt`.
 
 The upstream project documents 75 languages and more than 50,000 expressions;
 this integration currently loads English and Filipino only. Lists are not a
