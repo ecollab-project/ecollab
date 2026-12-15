@@ -6,6 +6,7 @@ require_once dirname(__DIR__) . '/database/config/db.php';
 require_once __DIR__ . '/AccountType.php';
 require_once __DIR__ . '/RealtimeOutbox.php';
 require_once __DIR__ . '/ChatMentions.php';
+require_once __DIR__ . '/ProfanityModerationService.php';
 
 class MessageService
 {
@@ -222,6 +223,16 @@ class MessageService
             $content = $pollQuestion;
         }
 
+        // Enforce the same moderation policy before either API or realtime delivery.
+        $serverStmt = $this->db->prepare('SELECT server_id FROM channels WHERE id=:cid LIMIT 1');
+        $serverStmt->execute([':cid' => $channelId]);
+        $serverId = (int)($serverStmt->fetchColumn() ?: 0);
+        $moderation = new ProfanityModerationService();
+        $moderation->assertClean($this->db, $content, $serverId);
+        foreach ($pollOptions as $option) {
+            $moderation->assertClean($this->db, $option, $serverId);
+        }
+
         $mentionIds = [];
         $mentionEveryone = false;
         if ($contentType === 'text') {
@@ -302,6 +313,11 @@ class MessageService
             throw new InvalidArgumentException('Content cannot be empty', 400);
         }
         if (($msg['content_type'] ?? 'text') === 'text') {
+            $serverStmt = $this->db->prepare('SELECT server_id FROM channels WHERE id=:cid LIMIT 1');
+            $serverStmt->execute([':cid' => (int)$msg['channel_id']]);
+            (new ProfanityModerationService())->assertClean($this->db, $content, (int)($serverStmt->fetchColumn() ?: 0));
+        }
+
             [$content] = ChatMentions::prepare($this->db, (int)$msg['channel_id'], (int)$msg['sender_id'], $content);
         }
         $upd = $this->db->prepare("UPDATE messages SET content=:c, is_edited=1, updated_at=NOW() WHERE id=:id");
