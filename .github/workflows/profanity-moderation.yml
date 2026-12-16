@@ -20,12 +20,15 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: mbstring, intl, pdo, pdo_mysql, zip
+          extensions: mbstring, intl, pdo, pdo_mysql, zip, xml
           coverage: none
 
       - name: PHP syntax checks
         run: |
           php -l services/ProfanityModerationService.php
+          php -l services/ProfanityDocumentScanner.php
+          php -l API/collaboration/document-manage.php
+          php -l API/collaboration/documents/callback.php
           php -l services/MessageService.php
           php -l websocket/ChatServer.php
           php -l API/chat/report-message.php
