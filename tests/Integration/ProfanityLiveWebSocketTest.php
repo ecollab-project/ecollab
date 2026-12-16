@@ -36,6 +36,16 @@ final class ProfanityLiveWebSocketTest extends TestCase
             ->execute([$this->serverId,$this->ownerId]);
         $this->channelId = (int)$this->db->lastInsertId();
 
+        $this->db->exec("CREATE TABLE IF NOT EXISTS ws_tokens (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+            user_id INT UNSIGNED NOT NULL,
+            token_hash CHAR(64) NOT NULL,
+            expires_at DATETIME NOT NULL,
+            PRIMARY KEY (id),
+            UNIQUE KEY uk_token_hash (token_hash),
+            KEY idx_user_id (user_id),
+            KEY idx_expires_at (expires_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         $tokenInsert = $this->db->prepare("INSERT INTO ws_tokens (user_id,token_hash,expires_at) VALUES (?,?,DATE_ADD(NOW(), INTERVAL 2 MINUTE))");
         foreach ([$this->senderId,$this->receiverId] as $uid) {
             $token = bin2hex(random_bytes(32));
