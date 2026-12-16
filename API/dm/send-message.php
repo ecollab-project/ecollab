@@ -14,6 +14,7 @@ require_once dirname(__DIR__, 2) . '/services/JarredActionService.php';
 require_once dirname(__DIR__, 2) . '/services/JarredAssistancePolicy.php';
 
 require_once dirname(__DIR__, 2) . '/services/NotificationService.php';
+require_once dirname(__DIR__, 2) . '/services/ProfanityModerationService.php';
 
 header('Content-Type: application/json');
 AuthMiddleware::startSession();
@@ -68,6 +69,12 @@ try {
         http_response_code(403);
         echo json_encode(['error' => 'Conversation not found or access denied']);
         exit;
+    }
+
+    // Direct messages use the global dictionary because a DM is not owned by a server.
+    // Reject before creating an idempotency record or writing the message.
+    if ($text !== '') {
+        (new ProfanityModerationService())->assertClean($db, $text, 0);
     }
 
     $recipientId = ((int)$conv['user_a'] === (int)$me['id'])
@@ -212,7 +219,7 @@ try {
     }
 } catch (Throwable $e) {
     error_log('[dm/send-message] ' . $e->getMessage());
-    $status=in_array($e->getCode(),[400,403,409,503],true)?$e->getCode():500;http_response_code($status);
+    $status=in_array($e->getCode(),[400,403,409,422,503],true)?$e->getCode():500;http_response_code($status);
     echo json_encode(['error' => $status===500?'Server error':$e->getMessage()]);
 }
 
