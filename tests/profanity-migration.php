@@ -14,7 +14,7 @@ $db = new PDO($dsn, $user, $pass, [
     PDO::ATTR_EMULATE_PREPARES => false,
 ]);
 
-$migration = dirname(__DIR__) . '/database/migrations/019_profanity_moderation.sql';
+$migration = dirname(__DIR__) . '/database/migrations/073_profanity_moderation.sql';
 $sql = file_get_contents($migration);
 if ($sql === false) {
     throw new RuntimeException('Unable to read migration 019.');
