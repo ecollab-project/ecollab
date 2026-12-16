@@ -77,6 +77,7 @@ final class ProfanityFacilitatorReviewTest extends TestCase
     {
         if(is_resource($this->process)){proc_terminate($this->process);proc_close($this->process);}
         if(isset($this->reportId))$this->db->prepare('DELETE FROM content_reports WHERE id=?')->execute([$this->reportId]);
+        if(isset($this->messageId))$this->db->prepare('DELETE FROM messages WHERE id=?')->execute([$this->messageId]);
         if(isset($this->serverId))$this->db->prepare('DELETE FROM servers WHERE id=?')->execute([$this->serverId]);
         foreach(['facilitatorId','reporterId'] as $k)if(isset($this->{$k}))$this->db->prepare('DELETE FROM users WHERE id=?')->execute([$this->{$k}]);
         if(isset($this->sessionDir)&&is_dir($this->sessionDir)){foreach(glob($this->sessionDir.'/*')?:[] as $f)@unlink($f);@rmdir($this->sessionDir);}
