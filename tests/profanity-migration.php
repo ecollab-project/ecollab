@@ -17,7 +17,7 @@ $db = new PDO($dsn, $user, $pass, [
 $migration = dirname(__DIR__) . '/database/migrations/073_profanity_moderation.sql';
 $sql = file_get_contents($migration);
 if ($sql === false) {
-    throw new RuntimeException('Unable to read migration 019.');
+    throw new RuntimeException('Unable to read migration 073.');
 }
 $statements = preg_split('/;\\s*(?:\\r?\\n|$)/', trim($sql), -1, PREG_SPLIT_NO_EMPTY);
 if (!$statements) {
