@@ -87,6 +87,11 @@ final class ProfanityHttpIntegrationTest extends TestCase
         ];
         $descriptor = [0=>['pipe','r'],1=>['file',$this->sessionDir . '/server-output.log','a'],2=>['file',$this->sessionDir . '/server-stderr.log','a']];
         $this->serverProcess = proc_open($command, $descriptor, $pipes, $root, array_merge($_ENV, [
+            'DB_HOST'=>DB_HOST,
+            'DB_PORT'=>(string)DB_PORT,
+            'DB_NAME'=>DB_NAME,
+            'DB_USER'=>DB_USER,
+            'DB_PASS'=>DB_PASS,
             'APP_ENV'=>'testing',
             'APP_DEBUG'=>'true',
             'SESSION_SECURE'=>'false',
