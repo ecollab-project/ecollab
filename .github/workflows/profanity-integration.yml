@@ -14,14 +14,14 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mysql:
-        image: mysql:8.0
+        image: mariadb:10.11
         env:
-          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
-          MYSQL_DATABASE: ecollab_test
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: ecollab_test
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot --silent"
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s
           --health-timeout=5s
           --health-retries=30
@@ -30,7 +30,7 @@ jobs:
       DB_PORT: 3306
       DB_NAME: ecollab_test
       DB_USER: root
-      DB_PASS: ""
+      DB_PASS: "root"
       APP_ENV: testing
       SESSION_SECURE: "false"
     steps:
@@ -47,19 +47,19 @@ jobs:
       - name: Install Composer dependencies
         run: composer install --prefer-dist --no-progress --no-interaction
 
-      - name: Wait for MySQL
+      - name: Wait for MariaDB
         run: |
           for i in {1..30}; do
-            if mysqladmin ping -h 127.0.0.1 -P 3306 -u root --silent; then
-              echo "MySQL is ready."
+            if mysqladmin ping -h 127.0.0.1 -P 3306 -u root -proot --silent; then
+              echo "MariaDB is ready."
               exit 0
             fi
             sleep 2
           done
-          echo "MySQL did not become ready in time."
+          echo "MariaDB did not become ready in time."
           exit 1
 
-      - name: Apply full eCollab migration sequence to disposable database
+      - name: Apply full eCollab migration sequence on disposable MariaDB database
         run: php database/migrate.php
 
       - name: Run profanity HTTP and WebSocket integration tests
