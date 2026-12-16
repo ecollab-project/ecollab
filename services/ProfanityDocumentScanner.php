@@ -40,7 +40,7 @@ final class ProfanityDocumentScanner
                 if ($expanded > self::MAX_EXPANDED_BYTES) {
                     throw new RuntimeException('Office document expands beyond the inspection limit.', 422);
                 }
-                if (str_contains($name, '../') || str_starts_with($name, '/') || str_contains($name, '\\\\')) {
+                if (str_contains($name, '../') || str_starts_with($name, '/') || str_contains($name, '\\')) {
                     throw new RuntimeException('Unsafe Office archive path.', 422);
                 }
                 if (str_ends_with(strtolower($name), 'vbaproject.bin')) {
