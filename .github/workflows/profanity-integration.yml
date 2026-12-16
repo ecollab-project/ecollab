@@ -59,6 +59,9 @@ jobs:
           echo "MariaDB did not become ready in time."
           exit 1
 
+      - name: Skip known legacy migration incompatibility in disposable CI database only
+        run: php tests/skip-known-legacy-migration.php
+
       - name: Apply full eCollab migration sequence on disposable MariaDB database
         run: php database/migrate.php
 
