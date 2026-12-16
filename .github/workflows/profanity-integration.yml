@@ -41,7 +41,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: mbstring, pdo, pdo_mysql, curl, zip, sodium, intl
+          extensions: mbstring, pdo, pdo_mysql, curl, zip, sodium, intl, xml
           coverage: none
 
       - name: Install Composer dependencies
