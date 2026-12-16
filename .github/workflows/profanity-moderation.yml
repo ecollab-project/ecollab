@@ -39,3 +39,6 @@ jobs:
 
       - name: Profanity normalization regression tests
         run: php tests/profanity-normalization.php
+
+      - name: Moderation entrypoint contract checks
+        run: php tests/profanity-entrypoint-contract.php
