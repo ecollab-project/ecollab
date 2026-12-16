@@ -71,7 +71,32 @@ try {
     $scanIndexNames = array_unique(array_column($scanIndexes, 'Key_name'));
     $assert(in_array('idx_profanity_scan_message', $scanIndexNames, true), 'Missing scan message index.');
 
-    fwrite(STDOUT, "PASS: migration 019 applies twice and creates expected InnoDB tables, columns, and indexes.\\n");
+    // Exercise the actual PHP detector against MariaDB-backed custom terms.
+    if (!defined('DB_HOST')) define('DB_HOST', $host);
+    if (!defined('DB_PORT')) define('DB_PORT', $port);
+    if (!defined('DB_NAME')) define('DB_NAME', $name);
+    if (!defined('DB_USER')) define('DB_USER', $user);
+    if (!defined('DB_PASS')) define('DB_PASS', $pass);
+    if (!defined('DB_CHARSET')) define('DB_CHARSET', 'utf8mb4');
+    require_once dirname(__DIR__) . '/services/ProfanityModerationService.php';
+
+    $moderation = new ProfanityModerationService();
+    $assert($moderation->scan($db, 'fuck', 0) !== [], 'Upstream English dictionary should detect a known profanity.');
+    ProfanityModerationService::addFacilitatorTerm($db, 'mellifluous', 'en', 42, 9001, 7);
+    $assert($moderation->scan($db, 'mellifluous', 42) !== [], 'Facilitator term should be active in its server.');
+    $assert($moderation->scan($db, 'mellifluous', 43) === [], 'Facilitator term must not leak to another server.');
+    ProfanityModerationService::disableTerm($db, 'fuck', 'en', 42, 9002, 7);
+    $assert($moderation->scan($db, 'fuck', 42) === [], 'Server exemption should suppress the upstream term in that server.');
+    $assert($moderation->scan($db, 'fuck', 43) !== [], 'Server exemption must not disable the upstream term globally.');
+    $blocked = false;
+    try {
+        $moderation->assertClean($db, 'fuck', 43);
+    } catch (RuntimeException $e) {
+        $blocked = $e->getCode() === 422;
+    }
+    $assert($blocked, 'assertClean must reject matched content with HTTP-style code 422.');
+
+    fwrite(STDOUT, "PASS: migration, idempotency, schema, dictionary lookup, server scoping, exemptions, and rejection behavior.\\n");
 } finally {
     // This test owns a disposable database; cleanup is its rollback.
     $db->exec('DROP TABLE IF EXISTS profanity_report_scans');
