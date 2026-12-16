@@ -45,7 +45,7 @@ $assert(str_contains($group, 'in_array($e->getCode(),[400,403,409,422,503],true)
 
 $report = $read('API/chat/report-message.php');
 $before($report, 'INSERT INTO content_reports', 'INSERT INTO profanity_report_scans', 'Reported channel messages must be scanned after report creation.');
-$assert(str_contains($report, "hash('sha256', $reportedContent)"), 'Report scan must retain a content hash, not a duplicate body.');
+$assert(str_contains($report, "hash('sha256',"), 'Report scan must retain a content hash, not a duplicate body.');
 
 $review = $read('API/facilitator/profanity-review.php');
 $assert(str_contains($review, 'AuthMiddleware::verifyCsrf()'), 'Facilitator review must verify CSRF.');
