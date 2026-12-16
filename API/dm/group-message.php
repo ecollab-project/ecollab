@@ -8,6 +8,7 @@ require_once dirname(__DIR__, 2) . '/security/middleware/AuthMiddleware.php';
 
 require_once dirname(__DIR__, 2) . '/services/NotificationService.php';
 require_once dirname(__DIR__, 2) . '/services/ChatReadService.php';
+require_once dirname(__DIR__, 2) . '/services/ProfanityModerationService.php';
 
 header('Content-Type: application/json');
 AuthMiddleware::startSession();
@@ -96,6 +97,12 @@ try {
         if (mb_strlen($text) > 4000) { http_response_code(400); echo json_encode(['error' => 'Message too long']); exit; }
         requireGroupMembership($db, $groupId, $uid);
 
+        // Group DMs have no owning server, so use global dictionary terms.
+        // Scan before idempotency/outbox writes so blocked text is never persisted or broadcast.
+        if ($text !== '') {
+            (new ProfanityModerationService())->assertClean($db, $text, 0);
+        }
+
         $saved = DmMessageIdentity::record($db,$uid,$body['client_message_id']??null,'group',$groupId,[$text,$attachmentPath,$attachmentName,$attachmentSize,$attachmentMime],fn()=>RealtimeOutbox::record($db, 'group', $groupId, function () use ($db, $groupId, $uid, $text, $attachmentPath, $attachmentName, $attachmentSize, $attachmentMime) {
             $db->prepare('INSERT INTO dm_messages (group_id, sender_id, body, attachment_path, attachment_name, attachment_size, attachment_mime) VALUES (:gid, :uid, :body, :apath, :aname, :asize, :amime)')
                 ->execute([':gid' => $groupId, ':uid' => $uid, ':body' => $text, ':apath' => $attachmentPath ?: null, ':aname' => $attachmentName ?: null, ':asize' => $attachmentSize ?: null, ':amime' => $attachmentMime ?: null]);
@@ -124,7 +131,7 @@ try {
     echo json_encode(['error' => 'Method not allowed']);
 } catch (Throwable $e) {
     error_log('[dm/group-message] ' . $e->getMessage());
-    $status=in_array($e->getCode(),[400,403,409,503],true)?$e->getCode():500;http_response_code($status);
+    $status=in_array($e->getCode(),[400,403,409,422,503],true)?$e->getCode():500;http_response_code($status);
     echo json_encode(['success' => false, 'error' => $status===500?'Server error':$e->getMessage()]);
 }
 

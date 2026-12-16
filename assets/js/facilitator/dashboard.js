@@ -314,10 +314,41 @@ async function loadFacAnnouncements(sid){
     }).join('');
   }catch(e){card.innerHTML='<div class="dashboard-empty-state">Unable to load announcements.</div>';toast(e.message,'error','❌');}
 }
+
+async function facReviewProfanity(button, decision){
+  const reportId=Number(button?.dataset?.reportId||0);
+  if(!reportId){toast('Report ID is missing.','error','❌');return;}
+  let term='';
+  if(decision==='confirmed'){
+    term=(prompt('Enter the missed profanity word or short phrase exactly as it appears in the reported message:')||'').trim();
+    if(!term)return;
+  }else{
+    term=(prompt('Optional: enter a word that was incorrectly flagged so it can be exempted in this server. Leave blank to only dismiss the report:')||'').trim();
+  }
+  const language=term?(prompt('Language code for this term: en (English) or fil (Filipino)','en')||'en').trim().toLowerCase():'en';
+  if(term&&!['en','fil'].includes(language)){toast('Use en or fil for the dictionary language.','error','❌');return;}
+  const note=(decision==='dismissed'?'Facilitator reviewed the report and did not confirm profanity.':'Facilitator confirmed the missed profanity term.');
+  const csrf=document.querySelector('meta[name="csrf-token"]')?.content||FAC_DATA?.csrfToken||'';
+  button.disabled=true;
+  try{
+    const response=await fetch((window.ECOLLAB_BASE||'')+'/API/facilitator/profanity-review.php',{
+      method:'POST',credentials:'same-origin',
+      headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},
+      body:JSON.stringify({report_id:reportId,decision,term,language,note})
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.success)throw new Error(data.error||'Unable to review profanity report');
+    toast(decision==='confirmed'?'Profanity confirmed, message removed and term added to this server dictionary.':(term?'Report dismissed and term exempted in this server.':'Report dismissed.'),'success','✅');
+    const sid=Number(button.dataset.sid||0);if(sid)loadFacReports(sid);
+  }catch(error){button.disabled=false;toast(error.message||'Unable to review report.','error','❌');}
+}
+
 async function loadFacReports(sid){
   const page=document.getElementById('page-reports'),card=document.getElementById('facReportsList')||page?.querySelector('.card');if(!card||!sid)return;
-  try{const d=await facGet('reports',sid);const rows=(d.reports||[]).map(r=>{const pending=r.status==='pending'||r.status==='reviewing';return '<div class="fac-report-row"><div class="fac-report-main"><div><span class="fac-report-label">User:</span> <strong>'+escFac(r.reported_name||r.reported_username||'Unknown user')+'</strong></div><div><span class="fac-report-label">Report reason:</span> '+escFac(FAC_REPORT_REASON[r.reason]||r.reason||'Other')+'</div><div class="fac-report-message"><span class="fac-report-label">'+(r.document_id?'Document:':'The message:')+'</span> '+(r.document_id?(r.document_workspace_id?'<a target="_blank" rel="noopener" href="'+escFac((window.ECOLLAB_BASE||'')+'/modules/collaboration/document.php?id='+Number(r.document_id)+'&workspace_id='+Number(r.document_workspace_id))+'">'+escFac(r.document_title||'Document')+'</a>':escFac('[Document deleted]')):escFac(r.message_content||'[Message unavailable or deleted]'))+'</div>'+(r.description?'<div class="fac-report-details"><span class="fac-report-label">Details:</span> '+escFac(r.description)+'</div>':'')+'<div class="ri-meta">Reported by '+escFac(r.reporter_name||r.reporter_username||'Unknown')+(r.channel_name?' · #'+escFac(r.channel_name):'')+'</div></div><div class="fac-report-side"><span class="status-pill '+(pending?'sp-p':'sp-a')+'">'+escFac(r.status||'pending')+'</span>'+(pending&&r.reported_user_id?'<button class="btn-primary fac-resolve-btn" data-sid="'+Number(sid)+'" data-report-id="'+Number(r.id)+'" data-user-id="'+Number(r.reported_user_id)+'" data-user-name="'+encodeURIComponent(r.reported_name||r.reported_username||'Reported user')+'">Resolve</button>':'')+'</div></div>';}).join('');card.innerHTML='<div class="ch-bar"><div class="ch-title">Server Reports</div></div>'+ (rows||'<div class="dashboard-empty-state">No reports for this server.</div>');
+  try{const d=await facGet('reports',sid);const rows=(d.reports||[]).map(r=>{const pending=r.status==='pending'||r.status==='reviewing';return '<div class="fac-report-row"><div class="fac-report-main"><div><span class="fac-report-label">User:</span> <strong>'+escFac(r.reported_name||r.reported_username||'Unknown user')+'</strong></div><div><span class="fac-report-label">Report reason:</span> '+escFac(FAC_REPORT_REASON[r.reason]||r.reason||'Other')+'</div><div class="fac-report-message"><span class="fac-report-label">'+(r.document_id?'Document:':'The message:')+'</span> '+(r.document_id?(r.document_workspace_id?'<a target="_blank" rel="noopener" href="'+escFac((window.ECOLLAB_BASE||'')+'/modules/collaboration/document.php?id='+Number(r.document_id)+'&workspace_id='+Number(r.document_workspace_id))+'">'+escFac(r.document_title||'Document')+'</a>':escFac('[Document deleted]')):escFac(r.message_content||'[Message unavailable or deleted]'))+'</div>'+(r.description?'<div class="fac-report-details"><span class="fac-report-label">Details:</span> '+escFac(r.description)+'</div>':'')+'<div class="ri-meta">Reported by '+escFac(r.reporter_name||r.reporter_username||'Unknown')+(r.channel_name?' · #'+escFac(r.channel_name):'')+'</div>'+(r.profanity_scan_status?'<div class="fac-report-details"><span class="fac-report-label">Automatic profanity scan:</span> '+escFac(r.profanity_scan_status==='matched'?'Potential profanity detected':'No dictionary match')+(r.profanity_matches?(' · '+escFac((()=>{try{return (JSON.parse(r.profanity_matches)||[]).map(x=>x.term).join(', ')}catch(e){return ''}})())):'')+'</div>':'')+'</div><div class="fac-report-side"><span class="status-pill '+(pending?'sp-p':'sp-a')+'">'+escFac(r.status||'pending')+'</span>'+(pending?'<button class="btn-primary fac-profanity-confirm" data-sid="'+Number(sid)+'" data-report-id="'+Number(r.id)+'">Confirm profanity</button><button class="btn-outline fac-profanity-dismiss" data-sid="'+Number(sid)+'" data-report-id="'+Number(r.id)+'">Dismiss report</button>':'')+(pending&&r.reported_user_id?'<button class="btn-primary fac-resolve-btn" data-sid="'+Number(sid)+'" data-report-id="'+Number(r.id)+'" data-user-id="'+Number(r.reported_user_id)+'" data-user-name="'+encodeURIComponent(r.reported_name||r.reported_username||'Reported user')+'">Resolve</button>':'')+'</div></div>';}).join('');card.innerHTML='<div class="ch-bar"><div class="ch-title">Server Reports</div></div>'+ (rows||'<div class="dashboard-empty-state">No reports for this server.</div>');
     card.querySelectorAll('.fac-resolve-btn').forEach(btn=>btn.addEventListener('click',()=>facResolveMenu(Number(btn.dataset.sid),Number(btn.dataset.reportId),Number(btn.dataset.userId),decodeURIComponent(btn.dataset.userName||'Reported user'))));
+    card.querySelectorAll('.fac-profanity-confirm').forEach(btn=>btn.addEventListener('click',()=>facReviewProfanity(btn,'confirmed')));
+    card.querySelectorAll('.fac-profanity-dismiss').forEach(btn=>btn.addEventListener('click',()=>facReviewProfanity(btn,'dismissed')));
   }catch(e){toast(e.message,'error','❌');}
 }
 async function loadFacBanned(sid){const page=document.getElementById('page-banned');const card=document.getElementById('facBannedList')||page?.querySelector('.card');if(!card||!sid)return;try{const d=await facGet('banned',sid);card.innerHTML='<div class="ch-bar"><div class="ch-title">Banned Members</div></div>'+((d.users||[]).map(u=>'<div class="ract-row"><div class="ract-msg" style="flex:1"><strong>'+escFac(u.full_name||u.username)+'</strong> · '+escFac(u.reason||'No reason')+'</div><button class="btn-sm btn-outline" onclick="facModerate('+sid+','+Number(u.target_user_id)+',\'unban\')">Unban</button></div>').join('')||'<div class="dashboard-empty-state">No banned users for this server.</div>');}catch(e){toast(e.message,'error','❌');}}

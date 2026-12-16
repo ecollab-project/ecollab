@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 3) . '/config.php';
 if (env('DOCUMENT_EDITOR', 'onlyoffice') === 'collabora') { http_response_code(404); exit; }
 require_once ROOT_PATH . '/database/config/db.php';
 require_once ROOT_PATH . '/services/OnlyOfficeService.php';
+require_once ROOT_PATH . '/services/ProfanityDocumentScanner.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -47,7 +48,7 @@ try {
 
     $db = Database::getInstance();
     $stmt = $db->prepare(
-        'SELECT id, document_key, storage_path
+        'SELECT id, channel_id, document_key, storage_path
          FROM collab_documents
          WHERE id = :id
          LIMIT 1'
@@ -85,9 +86,18 @@ try {
                 throw new RuntimeException('Temporary file unavailable.');
             }
 
+            $downloadedBytes = 0;
             $ch = curl_init($url);
             curl_setopt_array($ch, [
-                CURLOPT_FILE => $fp,
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use ($fp, &$downloadedBytes): int {
+                    $length = strlen($chunk);
+                    if ($downloadedBytes + $length > 25 * 1024 * 1024) return 0;
+                    $written = fwrite($fp, $chunk);
+                    if ($written === false) return 0;
+                    $downloadedBytes += $written;
+                    return $written;
+                },
+                CURLOPT_MAXFILESIZE => 25 * 1024 * 1024,
                 CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 120,
@@ -108,6 +118,17 @@ try {
                     ($curlError !== '' ? ': ' . $curlError : ' (HTTP ' . $httpCode . ')')
                 );
             }
+
+            // Validate the newly saved Office archive before it can replace the current version.
+            $serverStmt = $db->prepare(
+                'SELECT server_id FROM channels WHERE id = :channel_id LIMIT 1'
+            );
+            $serverStmt->execute([':channel_id' => (int)$doc['channel_id']]);
+            $serverId = (int)$serverStmt->fetchColumn();
+            if ($serverId < 1) {
+                throw new RuntimeException('Document server context unavailable.');
+            }
+            ProfanityDocumentScanner::assertCleanOfficeFile($db, $tmp, $serverId, (string)$doc['file_type']);
 
             $target = ROOT_PATH . '/' . ltrim(
                 (string)$doc['storage_path'],

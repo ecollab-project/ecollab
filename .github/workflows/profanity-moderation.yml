@@ -1,0 +1,51 @@
+name: Profanity moderation checks
+
+on:
+  push:
+    branches: [feat/profanity-moderation]
+  pull_request:
+    branches: [feat/collaboration-assistance-matching]
+
+permissions:
+  contents: read
+
+jobs:
+  profanity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mbstring, intl, pdo, pdo_mysql, zip, xml
+          coverage: none
+
+      - name: PHP syntax checks
+        run: |
+          php -l services/ProfanityModerationService.php
+          php -l services/ProfanityDocumentScanner.php
+          php -l API/collaboration/document-manage.php
+          php -l API/collaboration/documents/callback.php
+          php -l API/chat/upload-file.php
+          php -l API/chat/resumable-upload.php
+          php -l API/dm/upload-file.php
+          php -l tests/Integration/ProfanityAttachmentScannerTest.php
+          php -l services/MessageService.php
+          php -l websocket/ChatServer.php
+          php -l API/chat/report-message.php
+          php -l API/chat/send-message.php
+          php -l API/dm/send-message.php
+          php -l API/dm/group-message.php
+          php -l API/facilitator/profanity-review.php
+          php -l API/facilitator/server-tools.php
+          php -l scripts/sync-profanity-dictionaries.php
+          php -l tests/profanity-normalization.php
+
+      - name: Profanity normalization regression tests
+        run: php tests/profanity-normalization.php
+
+      - name: Moderation entrypoint contract checks
+        run: php tests/profanity-entrypoint-contract.php

@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/config.php';
 require_once dirname(__DIR__, 2) . '/database/config/db.php';
 require_once dirname(__DIR__, 2) . '/security/middleware/AuthMiddleware.php';
+require_once dirname(__DIR__, 2) . '/services/ProfanityDocumentScanner.php';
 
 header('Content-Type: application/json');
 AuthMiddleware::startSession();
@@ -34,6 +35,8 @@ try {
     ];
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
     if (!in_array($mime, $allowed, true)) throw new RuntimeException('File type not allowed.', 400);
+
+    ProfanityDocumentScanner::assertCleanUpload(Database::getInstance(), $file['tmp_name'], $mime, 0);
 
     $name = preg_replace('/[^a-zA-Z0-9._\-]/', '_', basename((string)$file['name']));
     $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));

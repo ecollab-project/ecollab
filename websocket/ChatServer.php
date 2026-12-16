@@ -8,6 +8,7 @@ require_once __DIR__ . '/handlers/WhiteboardHandler.php';
 require_once __DIR__ . '/handlers/DmHandler.php';
 require_once dirname(__DIR__).'/services/WhiteboardPresenceService.php';
 require_once dirname(__DIR__).'/services/TemporaryVoiceService.php';
+require_once dirname(__DIR__).'/services/ProfanityModerationService.php';
 
 use Ratchet\MessageComponentInterface;
 use Ratchet\ConnectionInterface;
@@ -307,7 +308,38 @@ class ChatServer implements MessageComponentInterface
 
     private function handleJoinChannel(ConnectionInterface $conn,array $data,array &$meta):void{$channelId=(int)($data['channel_id']??0);if($channelId<=0)return;if($meta['channel_id'])$this->removeFromChannel($conn,(int)$meta['channel_id']);$meta['channel_id']=$channelId;$this->channelSubs[$channelId][]=$conn;$conn->send(json_encode(['type'=>'joined_channel','channel_id'=>$channelId,'presence'=>$this->wbPresence->snapshot('chat:'.$channelId)]));}
     private function handleLeaveChannel(ConnectionInterface $conn,array $data,array &$meta):void{$channelId=(int)($data['channel_id']??$meta['channel_id']??0);if($channelId){$this->removeFromChannel($conn,$channelId);$meta['channel_id']=null;}}
-    private function handleMessage(ConnectionInterface $from,array $data,array $meta):void{$channelId=(int)($data['channel_id']??$meta['channel_id']??0);if(!$channelId||empty($data['message']))return;$this->broadcastToChannel($channelId,json_encode(['type'=>'message','message'=>$data['message']]),$from);}
+    private function handleMessage(ConnectionInterface $from,array $data,array $meta):void
+    {
+        $channelId=(int)($data['channel_id']??$meta['channel_id']??0);
+        if(!$channelId||empty($data['message']))return;
+        $message=$data['message'];
+        if(!is_array($message)||!array_key_exists('content',$message)||!is_string($message['content'])){
+            $from->send(json_encode(['type'=>'error','message'=>'Invalid chat message payload']));
+            return;
+        }
+        $content=$message['content'];
+        if($content!==''){
+            try{
+                $stmt=$this->db->prepare('SELECT server_id FROM channels WHERE id=:cid LIMIT 1');
+                $stmt->execute([':cid'=>$channelId]);
+                $serverId=(int)($stmt->fetchColumn()?:0);
+                (new ProfanityModerationService())->assertClean($this->db,$content,$serverId);
+            }catch(\RuntimeException $e){
+                if((int)$e->getCode()===422){
+                    $from->send(json_encode(['type'=>'moderation_blocked','message'=>'Please revise your message before sending. It contains language blocked by the community guidelines.']));
+                    return;
+                }
+                error_log('[WS] profanity check failed: '.$e->getMessage());
+                $from->send(json_encode(['type'=>'error','message'=>'Message moderation is temporarily unavailable. Please retry.']));
+                return;
+            }catch(\Throwable $e){
+                error_log('[WS] profanity check failed: '.$e->getMessage());
+                $from->send(json_encode(['type'=>'error','message'=>'Message moderation is temporarily unavailable. Please retry.']));
+                return;
+            }
+        }
+        $this->broadcastToChannel($channelId,json_encode(['type'=>'message','message'=>$message]),$from);
+    }
     private function handleTyping(ConnectionInterface $from,array $data,array $meta):void{$channelId=(int)($data['channel_id']??$meta['channel_id']??0);if(!$channelId)return;$this->broadcastToChannel($channelId,json_encode(['type'=>'typing','channel_id'=>$channelId,'user_id'=>$meta['user_id'],'username'=>$meta['username'],'typing'=>(bool)($data['typing']??false)]),$from);}
     private function handlePresence(ConnectionInterface $from,array $data,array $meta):void{$channelId=(int)($meta['channel_id']??0);$payload=json_encode(['type'=>'presence','user_id'=>$meta['user_id'],'online'=>true,'muted'=>(bool)($data['muted']??false)]);if($channelId)$this->broadcastToChannel($channelId,$payload,$from);}
     const DM_GROUP_VOICE_ID_OFFSET=2000000000;

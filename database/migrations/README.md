@@ -68,6 +68,7 @@ feature if a user's `tokens_balance` reaches zero.
 | `016_seeds_chat.sql` | Demo chat seed data (first-run only) | First-run only |
 | `017_user_plan_id.sql` | Adds `users.plan_id` + `subscription_plans` | Yes (guarded ALTER + `INSERT IGNORE`) |
 | `018_free_for_all.sql` | Collapses all paid tiers into a single unlimited Free plan | Yes (idempotent UPDATE/DELETE) |
+| `073_profanity_moderation.sql` | Profanity dictionary overrides/exemptions and report scan metadata | Yes (`CREATE TABLE IF NOT EXISTS`) |
 
 > **Note on numbering:** `001` and `003` are intentionally absent. `003`
 > was a full duplicate of `002` (an old alternate schema dump) and has been

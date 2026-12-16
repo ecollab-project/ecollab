@@ -4,6 +4,7 @@ require_once dirname(__DIR__,2).'/config.php';
 require_once ROOT_PATH.'/database/config/db.php';
 require_once ROOT_PATH.'/security/middleware/AuthMiddleware.php';
 require_once ROOT_PATH.'/services/DocumentAccessService.php';
+require_once ROOT_PATH.'/services/ProfanityDocumentScanner.php';
 AuthMiddleware::startSession(); $user=AuthMiddleware::requireAuth(true);
 header('Content-Type: application/json'); header('Cache-Control: no-store');
 $path=null;$committed=false;
@@ -33,6 +34,8 @@ try {
     $valid=$zip->locateName($part)!==false && $zip->locateName('[Content_Types].xml')!==false;$expanded=0;
     for($i=0;$i<$zip->numFiles;$i++){ $stat=$zip->statIndex($i);$expanded+=(int)$stat['size'];if(str_ends_with(strtolower($stat['name']),'vbaproject.bin'))$valid=false; }
     $zip->close();if(!$valid || $expanded>100*1024*1024) throw new RuntimeException('Unsupported Office archive.',400);
+    // Scan extracted OOXML text (including Word comments) before the upload is stored.
+    ProfanityDocumentScanner::assertCleanOfficeFile($db,$file['tmp_name'],(int)$w['server_id'],$type);
     $dir=ROOT_PATH.'/uploads/collab-docs';if(!is_dir($dir)&&!mkdir($dir,0750,true))throw new RuntimeException('Storage unavailable.',500);
     $key=bin2hex(random_bytes(24));$relative='uploads/collab-docs/'.$key.'.'.$type;$path=ROOT_PATH.'/'.$relative;
     if(!move_uploaded_file($file['tmp_name'],$path))throw new RuntimeException('Upload failed.',500);chmod($path,0640);

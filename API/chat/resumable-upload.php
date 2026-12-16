@@ -5,6 +5,7 @@ require_once ROOT_PATH.'/database/config/db.php';
 require_once ROOT_PATH.'/security/middleware/AuthMiddleware.php';
 require_once ROOT_PATH.'/services/ChatUploadAccess.php';
 require_once ROOT_PATH.'/services/ChatTusStorage.php';
+require_once ROOT_PATH.'/services/ProfanityDocumentScanner.php';
 
 header('Cache-Control: no-store');
 header('Tus-Resumable: 1.0.0');
@@ -50,7 +51,7 @@ try {
         header('Location: '.BASE_URL.'/API/chat/resumable-upload.php?id='.$id);
         header('Upload-Offset: 0'); http_response_code(201); exit;
     }
-    $store->withUpload((string)($_GET['id'] ?? ''), (int)$user['id'], $authorize, function(array $meta, string $id) use ($store, $method) {
+    $store->withUpload((string)($_GET['id'] ?? ''), (int)$user['id'], $authorize, function(array $meta, string $id) use ($store, $method, $db) {
         if ($method === 'HEAD') {
             header('Upload-Length: '.$meta['length']); header('Upload-Offset: '.$store->offset($meta, $id)); http_response_code(200);
         } elseif ($method === 'PATCH') {
@@ -61,6 +62,16 @@ try {
             if ($chunk === false) throw new RuntimeException('Cannot read upload chunk.', 400);
             header('Upload-Offset: '.$store->append($meta, $id, (int)$offset, $chunk)); http_response_code(204);
         } elseif ($method === 'GET') {
+            $part = rtrim((string)env('CHAT_TUS_STORAGE', dirname(ROOT_PATH).'/ecollab-upload-parts'), '/') . '/' . $id . '.part';
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($part);
+            $serverId = 0;
+            if (($meta['kind'] ?? '') === 'channel') {
+                $stmt = $db->prepare('SELECT server_id FROM channels WHERE id=:id LIMIT 1');
+                $stmt->execute([':id'=>(int)$meta['target']]);
+                $serverId = (int)$stmt->fetchColumn();
+                if ($serverId < 1) throw new RuntimeException('Upload channel unavailable.', 403);
+            }
+            ProfanityDocumentScanner::assertCleanUpload($db, $part, (string)$mime, $serverId);
             header('Content-Type: application/json'); echo json_encode($store->complete($meta, $id), JSON_THROW_ON_ERROR);
         } elseif ($method === 'DELETE') {
             $store->terminate($id); http_response_code(204);
