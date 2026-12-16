@@ -88,6 +88,7 @@ final class ProfanityHttpIntegrationTest extends TestCase
         $descriptor = [0=>['pipe','r'],1=>['file',$this->sessionDir . '/server-output.log','a'],2=>['file',$this->sessionDir . '/server-stderr.log','a']];
         $this->serverProcess = proc_open($command, $descriptor, $pipes, $root, array_merge($_ENV, [
             'APP_ENV'=>'testing',
+            'APP_DEBUG'=>'true',
             'SESSION_SECURE'=>'false',
         ]));
         if (!is_resource($this->serverProcess)) throw new \RuntimeException('Unable to start PHP test server.');
