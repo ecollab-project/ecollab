@@ -316,8 +316,6 @@ class MessageService
             $serverStmt = $this->db->prepare('SELECT server_id FROM channels WHERE id=:cid LIMIT 1');
             $serverStmt->execute([':cid' => (int)$msg['channel_id']]);
             (new ProfanityModerationService())->assertClean($this->db, $content, (int)($serverStmt->fetchColumn() ?: 0));
-        }
-
             [$content] = ChatMentions::prepare($this->db, (int)$msg['channel_id'], (int)$msg['sender_id'], $content);
         }
         $upd = $this->db->prepare("UPDATE messages SET content=:c, is_edited=1, updated_at=NOW() WHERE id=:id");
