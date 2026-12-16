@@ -80,16 +80,17 @@ final class ProfanityHttpIntegrationTest extends TestCase
             PHP_BINARY,
             '-d', 'session.save_path=' . $this->sessionDir,
             '-d', 'session.use_strict_mode=0',
+            '-d', 'error_log=' . $this->sessionDir . '/php-error.log',
+            '-d', 'log_errors=1',
             '-S', '127.0.0.1:' . $this->port,
             '-t', $root,
         ];
-        $descriptor = [0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']];
+        $descriptor = [0=>['pipe','r'],1=>['file',$this->sessionDir . '/server-output.log','a'],2=>['file',$this->sessionDir . '/server-stderr.log','a']];
         $this->serverProcess = proc_open($command, $descriptor, $pipes, $root, array_merge($_ENV, [
             'APP_ENV'=>'testing',
             'SESSION_SECURE'=>'false',
         ]));
         if (!is_resource($this->serverProcess)) throw new \RuntimeException('Unable to start PHP test server.');
-        foreach ($pipes as $pipe) stream_set_blocking($pipe, false);
         $ready = false;
         for ($i=0; $i<60; $i++) {
             $probe = @fsockopen('127.0.0.1', $this->port, $errno, $errstr, 0.1);
@@ -120,6 +121,16 @@ final class ProfanityHttpIntegrationTest extends TestCase
         }
     }
 
+    private function serverLogs(): string
+    {
+        $parts = [];
+        foreach (['php-error.log','server-output.log','server-stderr.log'] as $name) {
+            $file = $this->sessionDir . '/' . $name;
+            if (is_file($file)) $parts[] = "---- {$name} ----\\n" . file_get_contents($file);
+        }
+        return implode("\\n", $parts);
+    }
+
     private function post(string $path, array $payload): array
     {
         $context = stream_context_create(['http'=>[
@@ -146,7 +157,7 @@ final class ProfanityHttpIntegrationTest extends TestCase
             'body'=>'fuck this',
             'client_message_id'=>sprintf('%08x-%04x-4%03x-a%03x-%012x',1,2,3,4,5),
         ]);
-        self::assertSame(422, $response['status'], $response['body']);
+        self::assertSame(422, $response['status'], $response['body'] . "\\n" . $this->serverLogs());
         $count = $this->db->prepare('SELECT COUNT(*) FROM dm_messages WHERE conversation_id=?');
         $count->execute([$this->conversationId]);
         self::assertSame(0, (int)$count->fetchColumn(), 'Blocked DM must not be persisted.');
