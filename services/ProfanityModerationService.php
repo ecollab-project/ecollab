@@ -189,9 +189,9 @@ final class ProfanityModerationService
         $insert = $db->prepare(
             "INSERT INTO profanity_terms
                 (term, normalized_term, language, scope_server_id, source, source_report_id, status, approved_by, approved_at)
-             VALUES (:term, :normalized, :language, :sid, 'upstream', :report, 'disabled', :uid, NOW())
+             VALUES (:term, :normalized, :language, :sid, 'facilitator', :report, 'disabled', :uid, NOW())
              ON DUPLICATE KEY UPDATE
-                term=VALUES(term), source='upstream', source_report_id=VALUES(source_report_id),
+                term=VALUES(term), source='facilitator', source_report_id=VALUES(source_report_id),
                 status='disabled', approved_by=VALUES(approved_by), approved_at=NOW()"
         );
         $insert->execute([
