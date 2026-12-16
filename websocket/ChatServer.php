@@ -324,7 +324,7 @@ class ChatServer implements MessageComponentInterface
                 $stmt->execute([':cid'=>$channelId]);
                 $serverId=(int)($stmt->fetchColumn()?:0);
                 (new ProfanityModerationService())->assertClean($this->db,$content,$serverId);
-            }catch(\\RuntimeException $e){
+            }catch(\RuntimeException $e){
                 if((int)$e->getCode()===422){
                     $from->send(json_encode(['type'=>'moderation_blocked','message'=>'Please revise your message before sending. It contains language blocked by the community guidelines.']));
                     return;
@@ -332,7 +332,7 @@ class ChatServer implements MessageComponentInterface
                 error_log('[WS] profanity check failed: '.$e->getMessage());
                 $from->send(json_encode(['type'=>'error','message'=>'Message moderation is temporarily unavailable. Please retry.']));
                 return;
-            }catch(\\Throwable $e){
+            }catch(\Throwable $e){
                 error_log('[WS] profanity check failed: '.$e->getMessage());
                 $from->send(json_encode(['type'=>'error','message'=>'Message moderation is temporarily unavailable. Please retry.']));
                 return;
