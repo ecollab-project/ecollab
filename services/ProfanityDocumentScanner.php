@@ -102,4 +102,34 @@ final class ProfanityDocumentScanner
             throw new RuntimeException('Please revise the document before saving. It contains language blocked by the community guidelines.', 422);
         }
     }
+    /**
+     * Scan supported text-bearing uploads. Binary media is deliberately not
+     * decoded here; PDF extraction needs a separately reviewed parser.
+     */
+    public static function assertCleanUpload(PDO $db, string $path, string $mime, int $serverId): void
+    {
+        $office = [
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' => 'xlsx',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation' => 'pptx',
+        ];
+        if (isset($office[$mime])) {
+            self::assertCleanOfficeFile($db, $path, $serverId, $office[$mime]);
+            return;
+        }
+        if (in_array($mime, ['text/plain', 'text/csv'], true)) {
+            $size = filesize($path);
+            if ($size === false || $size > 2 * 1024 * 1024) {
+                throw new RuntimeException('Text attachment exceeds the inspection limit.', 422);
+            }
+            $text = file_get_contents($path);
+            if (!is_string($text) || !mb_check_encoding($text, 'UTF-8')) {
+                throw new RuntimeException('Text attachment is not valid UTF-8.', 422);
+            }
+            if ((new ProfanityModerationService())->scan($db, $text, $serverId)) {
+                throw new RuntimeException('Please revise the attachment before uploading. It contains language blocked by the community guidelines.', 422);
+            }
+        }
+    }
+
 }
