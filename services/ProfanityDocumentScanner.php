@@ -16,7 +16,7 @@ final class ProfanityDocumentScanner
     private const MAX_TOTAL_TEXT_BYTES = 20 * 1024 * 1024;
 
     /** @return array<int,array{term:string,matched:string,source:string,language:string}> */
-    public static function scanOfficeFile(PDO $db, string $path, int $serverId): array
+    public static function scanOfficeFile(PDO $db, string $path, int $serverId, string $type): array
     {
         if (!class_exists(ZipArchive::class) || !is_file($path) || filesize($path) > self::MAX_ARCHIVE_BYTES) {
             throw new RuntimeException('Document cannot be safely inspected.', 422);
@@ -28,6 +28,10 @@ final class ProfanityDocumentScanner
         try {
             if ($zip->numFiles < 1 || $zip->numFiles > self::MAX_ENTRIES) {
                 throw new RuntimeException('Office document contains too many archive entries.', 422);
+            }
+            $requiredPart = ['docx'=>'word/document.xml','xlsx'=>'xl/workbook.xml','pptx'=>'ppt/presentation.xml'][$type] ?? null;
+            if ($requiredPart === null || $zip->locateName('[Content_Types].xml') === false || $zip->locateName($requiredPart) === false) {
+                throw new RuntimeException('Unsupported Office document package.', 422);
             }
             $expanded = 0;
             $parts = [];
@@ -92,9 +96,9 @@ final class ProfanityDocumentScanner
         }
     }
 
-    public static function assertCleanOfficeFile(PDO $db, string $path, int $serverId): void
+    public static function assertCleanOfficeFile(PDO $db, string $path, int $serverId, string $type): void
     {
-        if (self::scanOfficeFile($db, $path, $serverId)) {
+        if (self::scanOfficeFile($db, $path, $serverId, $type)) {
             throw new RuntimeException('Please revise the document before saving. It contains language blocked by the community guidelines.', 422);
         }
     }
