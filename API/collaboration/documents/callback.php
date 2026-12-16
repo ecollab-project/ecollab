@@ -86,9 +86,18 @@ try {
                 throw new RuntimeException('Temporary file unavailable.');
             }
 
+            $downloadedBytes = 0;
             $ch = curl_init($url);
             curl_setopt_array($ch, [
-                CURLOPT_FILE => $fp,
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use ($fp, &$downloadedBytes): int {
+                    $length = strlen($chunk);
+                    if ($downloadedBytes + $length > 25 * 1024 * 1024) return 0;
+                    $written = fwrite($fp, $chunk);
+                    if ($written === false) return 0;
+                    $downloadedBytes += $written;
+                    return $written;
+                },
+                CURLOPT_MAXFILESIZE => 25 * 1024 * 1024,
                 CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_TIMEOUT => 120,
