@@ -1,4 +1,4 @@
--- 019_profanity_moderation.sql
+-- 073_profanity_moderation.sql
 -- eCollab-managed additions stay separate from the upstream CC0 word lists.
 CREATE TABLE IF NOT EXISTS profanity_terms (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
