@@ -119,7 +119,7 @@ try {
             if ($serverId < 1) {
                 throw new RuntimeException('Document server context unavailable.');
             }
-            ProfanityDocumentScanner::assertCleanOfficeFile($db, $tmp, $serverId);
+            ProfanityDocumentScanner::assertCleanOfficeFile($db, $tmp, $serverId, (string)$doc['file_type']);
 
             $target = ROOT_PATH . '/' . ltrim(
                 (string)$doc['storage_path'],
