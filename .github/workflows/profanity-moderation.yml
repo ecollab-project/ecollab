@@ -29,6 +29,10 @@ jobs:
           php -l services/ProfanityDocumentScanner.php
           php -l API/collaboration/document-manage.php
           php -l API/collaboration/documents/callback.php
+          php -l API/chat/upload-file.php
+          php -l API/chat/resumable-upload.php
+          php -l API/dm/upload-file.php
+          php -l tests/Integration/ProfanityAttachmentScannerTest.php
           php -l services/MessageService.php
           php -l websocket/ChatServer.php
           php -l API/chat/report-message.php
