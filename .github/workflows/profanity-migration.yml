@@ -1,0 +1,46 @@
+name: Profanity migration verification
+
+on:
+  push:
+    branches: [feat/profanity-moderation]
+  pull_request:
+    branches: [feat/collaboration-assistance-matching]
+
+permissions:
+  contents: read
+
+jobs:
+  migration:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: ecollab_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo, pdo_mysql, mbstring, intl
+          coverage: none
+
+      - name: Verify migration 019 on disposable MariaDB
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: ecollab_test
+          DB_USER: root
+          DB_PASS: root
+        run: php tests/profanity-migration.php
